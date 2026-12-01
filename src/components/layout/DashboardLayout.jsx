@@ -16,6 +16,7 @@ import {
   Target,
   UserCog,
   X,
+  MessageCircle,
 } from "lucide-react";
 import { useAuth } from "../../auth/useAuth.js";
 import { navFor, visibleSources } from "../../auth/permissions.js";
@@ -38,6 +39,7 @@ const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/users", label: "Team", icon: UserCog, navKey: "team" },
   { to: "/settings", label: "Settings", icon: Settings, navKey: "settings" },
+    { to: "/whatsapp-settings", label: "WhatsApp settings", icon: MessageCircle, navKey: "whatsapp" }, 
 ];
 
 // Dhruva logins only see Dashboard (their flow's tabs handle Dhruva leads)

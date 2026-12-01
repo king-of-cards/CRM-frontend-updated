@@ -73,6 +73,10 @@ export function navFor(user) {
   return {
     team: role === "admin",
     settings: role === "admin" || role === "vendor",
+    // WhatsApp settings (alert recipients): admins only
+    whatsapp: role === "admin",
+     // WhatsApp settings (alert recipients): admins only
+    whatsapp: role === "admin", 
     // Notifications: admins and linked vendors (viewers' inbox is always empty; Dhruva: 403)
     bell: role === "admin" || linkedVendor,
     // The Lead flow toggle (all three flows): admins, viewers and linked vendors

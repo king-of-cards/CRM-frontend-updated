@@ -13,6 +13,7 @@ const Dashboard = lazy(pageLoaders.dashboard);
 const LeadSourcePage = lazy(pageLoaders.leadSource);
 const Leads = lazy(pageLoaders.leads);
 const Settings = lazy(pageLoaders.settings);
+const WhatsAppSettings = lazy(pageLoaders.whatsAppSettings);   
 const Users = lazy(pageLoaders.users);
 const Branches = lazy(pageLoaders.branches);
 const RecentLeads = lazy(pageLoaders.recentLeads);
@@ -137,6 +138,15 @@ function App() {
           element={
             <RequireAuth>
               <Settings />
+            </RequireAuth>
+          }
+        />
+
+        <Route
+          path="/whatsapp-settings"
+          element={
+            <RequireAuth role="admin">
+              <WhatsAppSettings />
             </RequireAuth>
           }
         />

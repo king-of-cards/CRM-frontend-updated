@@ -87,17 +87,17 @@ describe("redirectFor (route guard)", () => {
 
 describe("navFor (role-based visibility)", () => {
   test("viewer: flow toggle and View only badge; no Team, Settings or bell", () => {
-    expect(navFor(viewer)).toEqual({ team: false, settings: false, bell: false, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: true });
+    expect(navFor(viewer)).toEqual({ team: false, settings: false, whatsapp: false, bell: false, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: true });
   });
   test("admin: everything except the badge", () => {
-    expect(navFor(admin)).toEqual({ team: true, settings: true, bell: true, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: false });
+    expect(navFor(admin)).toEqual({ team: true, settings: true, whatsapp: true, bell: true, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: false });
   });
   test("vendor: Settings, bell and toggle when linked; no Team, never the Dhruva flow", () => {
-    expect(navFor(vendor)).toEqual({ team: false, settings: true, bell: true, flowToggle: true, dhruvaFlow: false, viewOnlyBadge: false });
+    expect(navFor(vendor)).toEqual({ team: false, settings: true, whatsapp: false, bell: true, flowToggle: true, dhruvaFlow: false, viewOnlyBadge: false });
     expect(navFor(unlinkedVendor)).toMatchObject({ bell: false, flowToggle: false, dhruvaFlow: false, settings: true });
   });
   test("Dhruva: none of them (only their own flow)", () => {
-    expect(navFor(dhruva)).toEqual({ team: false, settings: false, bell: false, flowToggle: false, dhruvaFlow: true, viewOnlyBadge: false });
+    expect(navFor(dhruva)).toEqual({ team: false, settings: false, whatsapp: false, bell: false, flowToggle: false, dhruvaFlow: true, viewOnlyBadge: false });
   });
 });
 
