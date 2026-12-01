@@ -1,7 +1,7 @@
 // CRM outcomes under each Dashboard source tile (docs/API_REFERENCE.md section 9, `outcomes`).
 // Pure helpers, no React.
-//   INTERESTED  12      CONVERTED  5      QUOTATION AMOUNT  ₹2.4 L · 6 quotes
-//   CONVERSION AMOUNT  ₹1.8 L · 4
+//   PENDING  40      INTERESTED  12      CONVERTED  5
+//   QUOTATION AMOUNT  ₹2.4 L · 6 quotes      CONVERSION AMOUNT  ₹1.8 L · 4
 // Each value links to the source's list with the matching filter and the Dashboard's period.
 // A value that is 0, or a source with no outcomes (spin when the workflow DB can't be read),
 // shows "—" and isn't a link.
@@ -21,14 +21,22 @@ export function shortRupees(amount) {
 const count = (n) => Number(n).toLocaleString("en-IN");
 const quotes = (n) => `${count(n)} ${n === 1 ? "quote" : "quotes"}`;
 
-// [{ key, label, text, filter }] for one source; filter is null when the value isn't a link
+// [{ key, label, text, filter, wide? }] for one source; filter is null when the value isn't a link;
+// wide: an amount cell (takes more room on the tile)
 export function outcomeCells(outcome) {
   const o = outcome ?? null;
+  const pending = o?.pending ?? 0;
   const interested = o?.interested ?? 0;
   const converted = o?.converted ?? 0;
   const quoted = o?.quoted_count ?? 0;
   const conversions = o?.conversion_count ?? 0;
   return [
+    {
+      key: "pending",
+      label: "PENDING",
+      text: pending ? count(pending) : "—",
+      filter: pending ? { update_status: "pending" } : null,
+    },
     {
       key: "interested",
       label: "INTERESTED",
@@ -46,12 +54,14 @@ export function outcomeCells(outcome) {
       label: "QUOTATION AMOUNT",
       text: quoted ? `${shortRupees(o.quoted_total ?? 0)} · ${quotes(quoted)}` : "—",
       filter: quoted ? { quote: "has" } : null,
+      wide: true,
     },
     {
       key: "conversion",
       label: "CONVERSION AMOUNT",
       text: conversions ? `${shortRupees(o.conversion_total ?? 0)} · ${count(conversions)}` : "—",
       filter: conversions ? { conversion: "has" } : null,
+      wide: true,
     },
   ];
 }
@@ -78,6 +88,7 @@ const SOURCE_LABELS = { spin: "Spin leads", whatsapp: "International", wedding: 
 // The list filter and the count behind each chooser KPI. "aov": exactly the leads AOV averages
 // (converted, with a conversion amount).
 const KPI_KINDS = {
+  pending: { filter: { update_status: "pending" }, count: (o) => o.pending ?? 0 },
   quotes: { filter: { quote: "has" }, count: (o) => o.quotes_count ?? o.quoted_count },
   hot: { filter: { hot: "yes" }, count: (o) => o.hot_count ?? 0 },
   aov: { filter: AOV_FILTERS, count: (o) => o.conversion_amount_count ?? 0 },
@@ -105,6 +116,7 @@ export function singleSourceKpiLinks(source, period) {
   const link = (filter) => outcomeLink(path, filter, period);
   return {
     total: link({}),
+    pending: link({ update_status: "pending" }),
     interested: link({ update_status: "interested" }),
     not_interested: link({ update_status: "not_interested" }),
     quoted: link({ quote: "has" }),

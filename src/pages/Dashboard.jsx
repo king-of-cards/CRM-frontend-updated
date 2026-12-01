@@ -26,6 +26,7 @@ import {
   Target,
   TrendingUp,
   Coins,
+  Clock,
 } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout.jsx";
 import WelcomeIntro from "../components/layout/WelcomeIntro.jsx";
@@ -407,6 +408,7 @@ export default function Dashboard() {
   const label = periodText(period);
   const quoteChoices = sourceKpiDestinations(o?.outcomes, "quotes", period, shownKeys);
   const hotChoices = sourceKpiDestinations(o?.outcomes, "hot", period, shownKeys);
+  const pendingChoices = sourceKpiDestinations(o?.outcomes, "pending", period, shownKeys);
   const kpiAov = aovOf(o?.kpis);
   const aovChoices = sourceKpiDestinations(o?.outcomes, "aov", period, shownKeys);
   const chooserAction = (title, choices, direct) => direct
@@ -488,6 +490,15 @@ export default function Dashboard() {
                 value={fmt(o?.kpis?.total ?? view?.all)}
                 delta={o?.change_pct?.all ?? null}
                 gradient="from-brand-600 to-brand-800"
+                loading={kpiLoading}
+              />
+              {/* Pending: no Update yet (kpis.pending); opens the pending list (several sources: choose one) */}
+              <Kpi
+                icon={Clock}
+                label="Pending"
+                value={fmt(o?.kpis?.pending)}
+                {...chooserAction("Pending", pendingChoices, single?.pending)}
+                gradient="from-amber-400 to-amber-600"
                 loading={kpiLoading}
               />
               {/* The six KPIs (kpis, docs section 9): every source's leads of the period */}
@@ -638,9 +649,10 @@ export default function Dashboard() {
                   </Link>
 
                   {/* CRM outcomes of the period's leads; each value opens the filtered list */}
-                  <dl className={`mt-3 grid grid-cols-2 gap-x-2 gap-y-2.5 border-t border-gray-100 pt-3 ${shownKeys.length === 1 ? "sm:grid-cols-4" : ""}`}>
+                  {/* Pending · Interested · Converted, then the two amounts (one row of 5 on a wide single tile) */}
+                  <dl className={`mt-3 grid grid-cols-6 gap-x-2 gap-y-2.5 border-t border-gray-100 pt-3 ${shownKeys.length === 1 ? "sm:grid-cols-5" : ""}`}>
                     {outcomeCells(o?.outcomes?.[k]).map((c) => (
-                      <div key={c.key} className="min-w-0">
+                      <div key={c.key} className={`min-w-0 ${c.wide ? "col-span-3" : "col-span-2"} ${shownKeys.length === 1 ? "sm:col-span-1" : ""}`}>
                         <dt className="truncate text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                           {c.label}
                         </dt>

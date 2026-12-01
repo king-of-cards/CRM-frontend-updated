@@ -188,6 +188,15 @@ export default function VendorToKocDashboard({ period, refreshKey, isAdmin }) {
               gradient="from-brand-600 to-brand-800"
               loading={kpiLoading}
             />
+            {/* Pending (kpis.pending, every login; d.pending from an older API) opens the pending list */}
+            <Kpi
+              icon={Clock}
+              label="Pending"
+              value={num(d?.kpis?.pending ?? d?.pending)}
+              to={kpiLinks.pending}
+              gradient="from-amber-400 to-amber-600"
+              loading={kpiLoading}
+            />
             {/* The six KPIs (kpis, docs section 9) over the period's leads; vendors: their own */}
             <Kpi
               icon={ThumbsUp}
@@ -247,14 +256,6 @@ export default function VendorToKocDashboard({ period, refreshKey, isAdmin }) {
             />
             {outcomes && (
               <>
-                <Kpi
-                  icon={Clock}
-                  label="Pending"
-                  value={num(d?.pending)}
-                  to={kpiLinks.pending}
-                  gradient="from-amber-400 to-amber-600"
-                  loading={kpiLoading}
-                />
                 <Kpi
                   icon={AlarmClock}
                   label="Follow-ups due"

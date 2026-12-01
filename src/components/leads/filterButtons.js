@@ -1,9 +1,5 @@
 import { DHRUVA, FOLLOW_UP_LABELS, hasFilterValue, KOC, KOC_TO_DHRUVA, NOT_SHARED, ORIGIN_LABELS, UPDATE_LABELS } from "./leadFilters.js";
 
-const countLabel = (value, list = []) => {
-  const found = list.find((item) => String(item.value) === String(value));
-  return found?.count == null ? "" : ` (${found.count})`;
-};
 // Branches and vendors are identified by id, the other options by value
 const optionName = (value, list = [], fallback = value) => {
   const item = list.find((o) => String(o.value ?? o.id) === String(value));
@@ -57,7 +53,8 @@ export function buildFilterButtons(source, filters = {}, optionsIn = {}, isAdmin
   };
   return specs.map(([kind, label, keys]) => {
     const values = hasFilterValue(filters, keys) ? valuesFor(kind) : [];
-    const count = kind === "venue" ? countLabel(filters.venue, options.venues) : kind === "city" ? countLabel(filters.city, options.cities) : kind === "event_type" ? "" : "";
+    // Filter buttons never show the filter-options counts
+    const count = "";
     const activeLabel = kind === "quote" && values[0] === "has" ? "Has a quote" : kind === "conversion" && values[0] === "has" ? "Has a conversion" : values.length ? plural(label, values) : "";
     return { kind, label, keys, active: values.length > 0, value: values, activeLabel, count };
   });

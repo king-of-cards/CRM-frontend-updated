@@ -17,7 +17,7 @@ import {
   useSheetSync,
 } from "../leads/LeadKit.jsx";
 import CrmLeadActions from "../crmLeads/CrmLeadActions.jsx";
-import { kpiCards } from "../leads/kpiCards.js";
+import { kpiCards, pendingCardFilter } from "../leads/kpiCards.js";
 import CrmRowBadge from "../crmLeads/CrmRowBadge.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
@@ -125,7 +125,7 @@ export default function WeddingLeads() {
       }
       message={message ?? error}
       // The six KPIs over the current filters (stats.kpis)
-      stats={kpiCards(stats?.kpis)}
+      stats={kpiCards(stats?.kpis, pendingCardFilter(filters, update))}
       toolbar={
         <LeadFilterBar
           source={SOURCE}

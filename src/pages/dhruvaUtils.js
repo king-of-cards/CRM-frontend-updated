@@ -288,18 +288,40 @@ export const UPLOAD_COLUMNS = [
   ["conversion_amount", "Conversion amount"], ["follow_up_date", "Follow-up date"],
 ];
 
-// CSV for the re-check: the template's headings, the rows' values (phone numbers and event dates as "a, b",
-// Needs intervention as Yes / No)
+// Dhruva logins upload the 5 lead columns only (their template has just these; the KOC columns are
+// admins' and the bulk save answers 403 when a lead sets one)
+export const LEAD_UPLOAD_KEYS = ["name", "phones", "event_dates", "event_type", "venue"];
+export const uploadColumnsFor = (isAdmin) =>
+  isAdmin ? UPLOAD_COLUMNS : UPLOAD_COLUMNS.filter(([key]) => LEAD_UPLOAD_KEYS.includes(key));
+
+// A preview row's values as the bulk save gets them: never the old event_date / date / sent_at / phone
+// keys; Dhruva logins (isAdmin false) send the lead fields only
+export function uploadLeadValues(values, isAdmin = true) {
+  const { event_date: _e, date: _d, sent_at: _s, phone: _p, alt_phone: _a, ...rest } = values ?? {};
+  if (isAdmin) return rest;
+  return Object.fromEntries(Object.entries(rest).filter(([key]) => LEAD_UPLOAD_KEYS.includes(key)));
+}
+
+// The preview's admin_only_columns (Dhruva logins: the KOC columns found in the file) as a note; null if none
+export function adminOnlyColumnsNote(columns) {
+  const list = (Array.isArray(columns) ? columns : []).map((c) => String(c ?? "").trim()).filter(Boolean);
+  if (!list.length) return null;
+  const one = list.length === 1;
+  return `${one ? "This column is" : "These columns are"} for admins only and ${one ? "was" : "were"} not read: ${list.join(", ")}.`;
+}
+
+// CSV for the re-check: the headings of `columns` (default the template's 15; Dhruva logins: the 5 lead
+// columns), the rows' values (phone numbers and event dates as "a, b", Needs intervention as Yes / No)
 function csvCell(value) {
   const text = value == null ? "" : String(value);
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
-export function rowsToDhruvaRecheck(rows) {
-  const lines = [UPLOAD_COLUMNS.map(([, heading]) => heading).join(",")];
+export function rowsToDhruvaRecheck(rows, columns = UPLOAD_COLUMNS) {
+  const lines = [columns.map(([, heading]) => heading).join(",")];
   for (const r of rows) {
     const vals = r.values ?? r;
     lines.push(
-      UPLOAD_COLUMNS.map(([key]) => {
+      columns.map(([key]) => {
         const v = vals[key];
         if (key === "event_dates") return csvCell(Array.isArray(v) ? cleanDates(v).join(", ") : v);
         if (key === "phones") return csvCell(Array.isArray(v) ? cleanPhones(v).join(", ") : v);

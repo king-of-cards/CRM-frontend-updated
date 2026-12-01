@@ -227,7 +227,8 @@ describe("KOC → Dhruva dashboard", () => {
   test("the KPI cards and panels; no occasion, inflow, Top cities, Update breakdown, reason or potential value", () => {
     mode = "data";
     const html = renderDashboard("admin");
-    for (const text of ["Leads shared", "Not contacted yet", "Follow-ups due", "Monthly", "Funnel", "Upcoming events", "By branch", "By budget band", "Stale leads", "Latest leads"])
+    expect(html).not.toContain("Not contacted yet");
+    for (const text of ["Leads shared", "Pending", "Follow-ups due", "Monthly", "Funnel", "Upcoming events", "By branch", "By budget band", "Stale leads", "Latest leads"])
       expect(html).toContain(text);
     for (const name of ["Meera Iyer", "Old Lead", "Chitradurga", "CTRD-011 · Chitradurga", "No branch"]) expect(html).toContain(name);
     for (const gone of ["Lead inflow", "Top cities", "Leads by occasion", "Engagement", "Mysuru", "Update breakdown", "Reason", "Potential value", "Top value leads", "Ravi Kumar", "₹1,50,000"]) expect(html).not.toContain(gone);
@@ -366,12 +367,17 @@ describe("Dhruva → KOC list (docs section 13)", () => {
     expect(html).toContain("No event date");
     expect(html).toContain("Needs intervention");
   });
-  test("Bulk upload: admins only (hidden for Dhruva and view-only logins); Add lead for Dhruva logins", () => {
+  test("Bulk upload and Add lead: admins and Dhruva logins (since 2026-11-30); not view-only logins", () => {
     mode = "data";
     memory.clear();
-    expect(render("dhruva", "admin")).toContain("Bulk upload");
-    for (const role of ["dhruva", "viewer"]) expect(render("dhruva", role)).not.toContain("Bulk upload");
-    expect(render("dhruva", "dhruva")).toContain("Add lead");
+    for (const role of ["admin", "dhruva"]) {
+      const html = render("dhruva", role);
+      expect(html).toContain("Bulk upload");
+      expect(html).toContain("Add lead");
+    }
+    const viewer = render("dhruva", "viewer");
+    expect(viewer).not.toContain("Bulk upload");
+    expect(viewer).not.toContain("Add lead");
   });
   test("Dhruva logins read the KOC fields (no inline editors); admins edit them inline", () => {
     mode = "data";

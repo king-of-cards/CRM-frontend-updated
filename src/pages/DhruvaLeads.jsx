@@ -15,7 +15,7 @@ import { CARD_AMOUNTS, Pagination, SectionShell } from "../components/leads/Lead
 import LeadFilterBar from "../components/leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../components/leads/useLeadFilters.js";
 import { DHRUVA } from "../components/leads/leadFilters.js";
-import { kpiCards } from "../components/leads/kpiCards.js";
+import { kpiCards, pendingCardFilter } from "../components/leads/kpiCards.js";
 import { AmountCell } from "../components/leads/InlineCrm.jsx";
 import { fieldCls } from "../components/crmLeads/Drawer.jsx";
 import { UPDATE_OPTIONS } from "../api/leadCrm.js";
@@ -116,11 +116,12 @@ export default function DhruvaLeads() {
       .catch((err) => setMessage({ kind: "error", text: dhruvaErrors(err).message || err.message }))
       .finally(() => setHotPending((current) => ({ ...current, [key]: false })));
   };
-  const statsCards = dhruvaStatCards(stats, kpiCards);
+  const statsCards = dhruvaStatCards(stats, (kpis) => kpiCards(kpis, pendingCardFilter(filters, update)));
   const colCount = 14 + (showHot ? 1 : 0);
   const whatsappStatuses = (options?.whatsapp_statuses ?? []).map((o) => String(o.value)).filter(Boolean);
   // Upload: admins only (docs section 13: Dhruva and view-only logins 403)
-  const canUpload = isAdmin && canEdit;
+  // Bulk upload: admins and Dhruva logins (Dhruva: lead columns only, docs section 13); not view only
+  const canUpload = (isAdmin || isDhruva) && canEdit;
   const saveAmount = (lead) => async (changes) => onSaved(await updateDhruvaLead(lead.id, changes));
 
   return <DashboardLayout title="Dhruva → KOC" description={seesAll ? "Leads added by Dhruva team members" : "Leads you and your team have added"}><SectionShell theme="whatsapp" icon={Star} title="Dhruva → KOC" subtitle={seesAll ? "Leads added by Dhruva team members" : "Leads you and your team have added"}
@@ -190,6 +191,6 @@ export default function DhruvaLeads() {
 
     <DhruvaLeadPanel lead={openLead} isAdmin={isAdmin} isHot={openLead ? isHot(openLead) : false} hotPending={openLead ? Boolean(hotPending[String(openLead.id)]) : false} onToggleHot={canToggleHot && openLead && !openLead.archived ? () => toggleHot(openLead) : null} showHot={showHot} whatsappStatuses={whatsappStatuses} onClose={() => setOpenLead(null)} onSaved={onSaved} onArchived={(res) => { reload(); setOpenLead((old) => old ? { ...old, ...(res ?? {}), archived: !old.archived } : null); }} />
     {canEdit && dialog === "single" && <DhruvaAddLeadDialog isAdmin={isAdmin} whatsappStatuses={whatsappStatuses} onClose={() => setDialog(null)} onAdded={done} />}
-    {canUpload && dialog === "bulk" && <DhruvaBulkUploadDialog onClose={() => setDialog(null)} onImported={reload} />}
+    {canUpload && dialog === "bulk" && <DhruvaBulkUploadDialog isAdmin={isAdmin} onClose={() => setDialog(null)} onImported={reload} />}
   </SectionShell></DashboardLayout>;
 }

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   cleanDates, dhruvaChanges, dhruvaErrors, dhruvaFieldAccess, dhruvaFormErrors, dhruvaFormOf, dhruvaListLink, dhruvaNewLead,
   dhruvaStatCards, eventDatesOf, eventDatesText, mapDhruvaRecheck, phoneDigits, phoneError, rowKind, rowsToDhruvaRecheck,
-  cleanPhones, phonesOf, phonesText,
+  cleanPhones, phonesOf, phonesText, adminOnlyColumnsNote, uploadColumnsFor, uploadLeadValues, UPLOAD_COLUMNS,
 } from "./dhruvaUtils.js";
 import { kpiCards } from "../components/leads/kpiCards.js";
 
@@ -27,6 +27,19 @@ describe("Dhruva helpers", () => {
     expect(head).not.toMatch(/Alternate phone|(^|,)Phone(,|$)/);
     expect(head).not.toContain("Date,"); // no old Date column
     expect(mapDhruvaRecheck([{ row: 10 }], [{ row: 2, status: "ok" }])[0].row).toBe(10);
+  });
+  test("upload for Dhruva logins: the 5 lead columns, lead-only values and re-check, the admin_only_columns note", () => {
+    expect(uploadColumnsFor(true)).toBe(UPLOAD_COLUMNS);
+    expect(uploadColumnsFor(false).map(([, h]) => h)).toEqual(["Name", "Phone numbers", "Event date", "Event type", "Venue"]);
+    const values = { name: "A", phones: "9845012345", event_dates: "2026-12-04", venue: "Hall", event_date: "2026-12-04", update_status: "interested", needs_intervention: "No", quoted_amount: 5000 };
+    expect(uploadLeadValues(values, false)).toEqual({ name: "A", phones: "9845012345", event_dates: "2026-12-04", venue: "Hall" });
+    expect(uploadLeadValues(values, true)).toEqual({ name: "A", phones: "9845012345", event_dates: "2026-12-04", venue: "Hall", update_status: "interested", needs_intervention: "No", quoted_amount: 5000 });
+    const [head, row] = rowsToDhruvaRecheck([{ row: 2, values }], uploadColumnsFor(false)).split("\r\n");
+    expect(head).toBe("Name,Phone numbers,Event date,Event type,Venue");
+    expect(row).toBe("A,9845012345,2026-12-04,,Hall");
+    expect(adminOnlyColumnsNote(["Update", "Quoted amount"])).toBe("These columns are for admins only and were not read: Update, Quoted amount.");
+    expect(adminOnlyColumnsNote(["Comments"])).toBe("This column is for admins only and was not read: Comments.");
+    for (const none of [[], undefined, null, [""]]) expect(adminOnlyColumnsNote(none)).toBeNull();
   });
   test("409 error exposes duplicate data and validation errors expose fields", () => {
     expect(dhruvaErrors({ detail: { message: "Duplicate", duplicate: { id: 3 } } })).toEqual({ fields: {}, message: "Duplicate", duplicate: { id: 3 } });

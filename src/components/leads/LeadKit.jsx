@@ -283,17 +283,32 @@ export function SectionShell({
                 amber: "bg-amber-50 text-amber-700 ring-amber-100",
                 emerald: "bg-emerald-50 text-emerald-700 ring-emerald-100",
               }[s.tone] ?? "bg-gray-50 text-gray-500 ring-gray-100";
-            return (
-              <div
-                key={s.label}
-                className={`flex min-h-[5.5rem] flex-col justify-between rounded-2xl px-3.5 py-3 ring-1 sm:min-h-0 sm:px-4 sm:py-3 ${tone}`}
-              >
+            const box = `flex min-h-[5.5rem] flex-col justify-between rounded-2xl px-3.5 py-3 ring-1 sm:min-h-0 sm:px-4 sm:py-3 ${tone}`;
+            const body = (
+              <>
                 <p className="text-xs font-medium leading-snug sm:font-normal">{s.label}</p>
                 <p
                   className={`mt-2 text-xl font-bold tabular-nums sm:mt-1 ${s.tone ? "" : "text-gray-900"}`}
                 >
                   {s.value ?? "—"}
                 </p>
+              </>
+            );
+            // A card with onClick filters the list (e.g. Pending); active = that filter is on
+            return s.onClick ? (
+              <button
+                key={s.label}
+                type="button"
+                onClick={s.onClick}
+                aria-pressed={Boolean(s.active)}
+                title={s.active ? `Showing ${s.label.toLowerCase()} leads; click to show all` : `Show ${s.label.toLowerCase()} leads`}
+                className={`${box} text-left transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-brand-600 ${s.active ? "ring-2 ring-brand-500" : ""}`}
+              >
+                {body}
+              </button>
+            ) : (
+              <div key={s.label} className={box}>
+                {body}
               </div>
             );
           })}

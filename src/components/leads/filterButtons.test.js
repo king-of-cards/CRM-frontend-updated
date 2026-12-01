@@ -41,12 +41,13 @@ describe("buildFilterButtons", () => {
     }
   });
 
-  test("uses active labels and counts for selected values", () => {
+  test("uses active labels for selected values, never the filter-options counts", () => {
     const filters = readFilters(new URLSearchParams("update_status=interested&update_status=pending&venue=Palace"), "dhruva");
     const buttons = buildFilterButtons("dhruva", filters, { venues: [{ value: "Palace", count: 3 }] }, true);
     expect(byKind(buttons, "update").activeLabel).toBe("Update (2)");
     expect(byKind(buttons, "venue").activeLabel).toBe("Venue: Palace");
-    expect(byKind(buttons, "venue").count).toBe(" (3)");
+    expect(byKind(buttons, "venue").count).toBe("");
+    expect(buildFilterButtons("koc_to_dhruva", {}, { cities: [{ value: "Pune", count: 9 }] }).every((b) => b.count === "")).toBe(true);
   });
 
   test("each button exposes all keys it clears", () => {

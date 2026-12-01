@@ -61,7 +61,7 @@ describe("KOC → Dhruva KPI cards", () => {
 
   test("the nine cards, in order (no Potential value)", () => {
     expect(cards.map((c) => c.label)).toEqual([
-      "Leads shared", "Not contacted yet", "Interested", "Quotes sent", "Quoted amount",
+      "Leads shared", "Pending", "Interested", "Quotes sent", "Quoted amount",
       "Converted", "Conversion amount", "AOV", "Follow-ups due",
     ]);
     expect(by.shared.value).toBe("120");

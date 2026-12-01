@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { outcomeCells, outcomeLink, shortRupees, sourceKpiDestinations } from "./dashboardOutcomes.js";
+import { outcomeCells, outcomeLink, shortRupees, singleSourceKpiLinks, sourceKpiDestinations } from "./dashboardOutcomes.js";
 
 const texts = (o) => outcomeCells(o).map((c) => c.text);
 
@@ -8,6 +8,7 @@ describe("outcome values", () => {
     expect(
       texts({
         leads: 60,
+        pending: 40,
         interested: 12,
         converted: 5,
         converted_pct: 8.3,
@@ -16,10 +17,11 @@ describe("outcome values", () => {
         conversion_count: 4,
         conversion_total: 180000,
       }),
-    ).toEqual(["12", "5", "₹2.4 L · 6 quotes", "₹1.8 L · 4"]);
+    ).toEqual(["40", "12", "5", "₹2.4 L · 6 quotes", "₹1.8 L · 4"]);
   });
   test("one quote; % hidden when null", () => {
     expect(texts({ interested: 1, converted: 1, converted_pct: null, quoted_count: 1, quoted_total: 45000 })).toEqual([
+      "—",
       "1",
       "1",
       "₹45,000 · 1 quote",
@@ -27,13 +29,14 @@ describe("outcome values", () => {
     ]);
   });
   test("zeros and a missing source show — and aren't links", () => {
-    const zero = outcomeCells({ leads: 3, interested: 0, converted: 0, converted_pct: 0, quoted_count: 0, quoted_total: 0, conversion_count: 0, conversion_total: 0 });
-    expect(zero.map((c) => c.text)).toEqual(["—", "—", "—", "—"]);
+    const zero = outcomeCells({ leads: 3, pending: 0, interested: 0, converted: 0, converted_pct: 0, quoted_count: 0, quoted_total: 0, conversion_count: 0, conversion_total: 0 });
+    expect(zero.map((c) => c.text)).toEqual(["—", "—", "—", "—", "—"]);
     expect(zero.every((c) => c.filter === null)).toBe(true);
-    expect(texts(null)).toEqual(["—", "—", "—", "—"]);
+    expect(texts(null)).toEqual(["—", "—", "—", "—", "—"]);
   });
-  test("labels", () => {
-    expect(outcomeCells({}).map((c) => c.label)).toEqual(["INTERESTED", "CONVERTED", "QUOTATION AMOUNT", "CONVERSION AMOUNT"]);
+  test("labels; the amounts are the wide cells", () => {
+    expect(outcomeCells({}).map((c) => c.label)).toEqual(["PENDING", "INTERESTED", "CONVERTED", "QUOTATION AMOUNT", "CONVERSION AMOUNT"]);
+    expect(outcomeCells({}).filter((c) => c.wide).map((c) => c.key)).toEqual(["quoted", "conversion"]);
   });
   test("short Indian amounts", () => {
     expect(shortRupees(45000)).toBe("₹45,000");
@@ -43,10 +46,11 @@ describe("outcome values", () => {
 });
 
 describe("links", () => {
-  const cells = outcomeCells({ interested: 2, converted: 1, quoted_count: 1, quoted_total: 5000, conversion_count: 1, conversion_total: 4000 });
+  const cells = outcomeCells({ pending: 4, interested: 2, converted: 1, quoted_count: 1, quoted_total: 5000, conversion_count: 1, conversion_total: 4000 });
   test("filter + the Dashboard's dates", () => {
     const period = { from: "2026-10-18", to: "2026-11-16" };
     expect(cells.map((c) => outcomeLink("/leads/wedding", c.filter, period))).toEqual([
+      "/leads/wedding?update_status=pending&date_from=2026-10-18&date_to=2026-11-16",
       "/leads/wedding?update_status=interested&date_from=2026-10-18&date_to=2026-11-16",
       "/leads/wedding?update_status=converted&date_from=2026-10-18&date_to=2026-11-16",
       "/leads/wedding?quote=has&date_from=2026-10-18&date_to=2026-11-16",
@@ -54,7 +58,16 @@ describe("links", () => {
     ]);
   });
   test("All time: no dates", () => {
-    expect(outcomeLink("/leads/spin", cells[0].filter, { all: true })).toBe("/leads/spin?update_status=interested");
+    expect(outcomeLink("/leads/spin", cells[1].filter, { all: true })).toBe("/leads/spin?update_status=interested");
+  });
+  test("Pending: the tile cell, the single-source link and the source chooser", () => {
+    expect(outcomeLink("/leads/spin", cells[0].filter, { all: true })).toBe("/leads/spin?update_status=pending");
+    expect(singleSourceKpiLinks("wedding", { all: true }).pending).toBe("/leads/wedding?update_status=pending");
+    const outcomes = { spin: { pending: 5 }, wedding: { pending: 0 }, wedding_planner: { pending: 2 } };
+    expect(sourceKpiDestinations(outcomes, "pending", { from: "2026-11-01", to: "2026-11-05" }).map((c) => [c.source, c.count, c.to])).toEqual([
+      ["spin", 5, "/leads/spin?update_status=pending&date_from=2026-11-01&date_to=2026-11-05"],
+      ["wedding_planner", 2, "/leads/wedding-planner?update_status=pending&date_from=2026-11-01&date_to=2026-11-05"],
+    ]);
   });
 });
 

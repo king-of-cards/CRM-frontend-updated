@@ -14,10 +14,10 @@ describe("Other wedding services (docs section 17)", () => {
     expect(isGiftService(" WEDDING GIFTS & RETURN GIFTS ")).toBe(true);
     expect(isGiftService("Photography")).toBe(false);
   });
-  test("filter options keep the API's order and show counts", () => {
+  test("filter options keep the API's order (values present in the data), without counts", () => {
     expect(otherServiceOptions([{ value: "Wedding Gifts & Return Gifts", count: 144 }, { value: "Photography", count: 12 }, { value: "", count: 3 }, { value: "Decor" }])).toEqual([
-      { value: "Wedding Gifts & Return Gifts", label: "Wedding Gifts & Return Gifts (144)" },
-      { value: "Photography", label: "Photography (12)" },
+      { value: "Wedding Gifts & Return Gifts", label: "Wedding Gifts & Return Gifts" },
+      { value: "Photography", label: "Photography" },
       { value: "Decor", label: "Decor" },
     ]);
     expect(otherServiceOptions(undefined)).toEqual([]);

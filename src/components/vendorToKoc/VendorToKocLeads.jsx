@@ -24,7 +24,7 @@ import ExportMenu from "../shared/ExportMenu.jsx";
 import { flowLabels } from "../layout/leadFlow.js";
 import { listUsers } from "../../api/users.js";
 import { AmountCell } from "../leads/InlineCrm.jsx";
-import { kpiCards } from "../leads/kpiCards.js";
+import { kpiCards, pendingCardFilter } from "../leads/kpiCards.js";
 import { dateTimeText, dayText, kocErrors, PENDING, statusLabel, STATUSES } from "./kocUtils.js";
 import { setKocLeadHot } from "../../api/hotLeads.js";
 import HotLeadStar from "../leads/HotLeadStar.jsx";
@@ -273,10 +273,10 @@ export default function VendorToKocLeads() {
     setMessage({ kind: "ok", text });
   };
 
-  // The six KPIs over the current filters (stats.kpis), then Pending and Follow-ups due
+  // Total, Pending (filters the list) and the six KPIs over the current filters (stats.kpis), then
+  // Follow-ups due. Pending: kpis.pending, or by_status.pending from an older API
   const statChips = [
-    ...kpiCards(stats?.kpis),
-    { label: "Pending", value: stats?.by_status?.pending ? fmt(stats.by_status.pending) : "—", tone: stats?.by_status?.pending ? "amber" : undefined },
+    ...kpiCards({ ...stats?.kpis, pending: stats?.kpis?.pending ?? stats?.by_status?.pending }, pendingCardFilter(filters, update)),
     { label: "Follow-ups due", value: stats?.follow_ups_due ? fmt(stats.follow_ups_due) : "—", tone: stats?.follow_ups_due ? "rose" : undefined },
   ];
   const colCount = (seesAll ? 11 : 10) + (showHot ? 1 : 0);

@@ -20,7 +20,7 @@ import { CARD_AMOUNTS, Pagination, SectionShell } from "../components/leads/Lead
 import LeadFilterBar from "../components/leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../components/leads/useLeadFilters.js";
 import { KOC_TO_DHRUVA } from "../components/leads/leadFilters.js";
-import { kpiCards } from "../components/leads/kpiCards.js";
+import { kpiCards, pendingCardFilter } from "../components/leads/kpiCards.js";
 import { AmountCell, UpdateCell } from "../components/leads/InlineCrm.jsx";
 import AlsoInBadges from "../components/leads/AlsoInBadges.jsx";
 import { branchOf } from "../components/leads/stores.js";
@@ -207,7 +207,7 @@ export default function KocToDhruvaLeads() {
           <ExportMenu onExport={runExport} busy={exporting} />
         </div>}
         message={message ?? error}
-        stats={kpiCards(stats?.kpis)}
+        stats={kpiCards(stats?.kpis, pendingCardFilter(filters, update))}
         toolbar={<LeadFilterBar source={KOC_TO_DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={SORTS} sortValue={sortValue} placeholder="Search name, phone, email, occasion…" />}
         footer={<Pagination page={page} pageSize={pageSize} total={data?.total} onPage={setPage} onPageSize={setPageSize} disabled={loading} onPrefetch={(n) => listKocToDhruvaLeads(listParams(n)).catch(() => {})} />}
       >

@@ -46,7 +46,8 @@ function RangeDates({ fromKey, toKey, filters, update, maxDate }) {
 
 function FilterContents({ button, source, filters, update, options, isAdmin }) {
   const k = button.kind;
-  const countOptions = (items = [], name = (v) => String(v)) => items.map((o) => ({ value: String(o.value), label: `${name(o.value)}${o.count == null ? "" : ` (${o.count})`}` }));
+  // Options from filter-options; the API's counts are not shown next to the choices
+  const optionsOf = (items = [], name = (v) => String(v)) => items.map((o) => ({ value: String(o.value), label: name(o.value) }));
   const single = (key, opts, searchable = false) => <ChoiceList options={opts} value={filters[key]} onChange={updateLabel(key, update)} search={searchable || opts.length > 10} />;
   const multi = (key, opts, searchable = false) => <ChoiceList options={opts} value={filters[key] ?? []} onChange={updateLabel(key, update)} multi search={searchable || opts.length > 10} />;
   if (dateKeys[k]) return <RangeDates fromKey={dateKeys[k][0]} toKey={dateKeys[k][1]} filters={filters} update={update} />;
@@ -55,13 +56,13 @@ function FilterContents({ button, source, filters, update, options, isAdmin }) {
   if (["venue", "city", "country", "pincode", "last_step", "occasion", "budget"].includes(k)) {
     const key = k === "occasion" ? "occasion" : k;
     let opts = [];
-    if (k === "venue") opts = countOptions(options.venues);
-    if (k === "city") opts = countOptions(options.cities);
-    if (k === "country") opts = countOptions(options.countries);
-    if (k === "pincode") opts = countOptions(options.pincodes, (v) => String(v));
-    if (k === "last_step") opts = countOptions(options.last_steps);
-    if (k === "occasion") opts = countOptions(options.occasions);
-    if (k === "budget") opts = countOptions(options.budgets);
+    if (k === "venue") opts = optionsOf(options.venues);
+    if (k === "city") opts = optionsOf(options.cities);
+    if (k === "country") opts = optionsOf(options.countries);
+    if (k === "pincode") opts = optionsOf(options.pincodes, (v) => String(v));
+    if (k === "last_step") opts = optionsOf(options.last_steps);
+    if (k === "occasion") opts = optionsOf(options.occasions);
+    if (k === "budget") opts = optionsOf(options.budgets);
     const active = text(filters[key]);
     // KOC → Dhruva's occasion filter matches "contains", so it can be typed too
     const freeText = ["venue", "city", "pincode"].includes(k) || (k === "occasion" && source === KOC_TO_DHRUVA);
@@ -74,10 +75,10 @@ function FilterContents({ button, source, filters, update, options, isAdmin }) {
     const range = options.quantity_range ?? {};
     return <div className="grid grid-cols-2 gap-2"><input value={filters.quantity_min || ""} onChange={(e) => update({ quantity_min: e.target.value.replace(/\D/g, "") })} inputMode="numeric" placeholder={range.min != null ? `Min (${range.min})` : "Min"} aria-label="Quantity minimum" className={input} /><input value={filters.quantity_max || ""} onChange={(e) => update({ quantity_max: e.target.value.replace(/\D/g, "") })} inputMode="numeric" placeholder={range.max != null ? `Max (${range.max})` : "Max"} aria-label="Quantity maximum" className={input} /></div>;
   }
-  if (k === "event_type") return multi("event_type", countOptions(options.event_types), true);
+  if (k === "event_type") return multi("event_type", optionsOf(options.event_types), true);
   if (k === "source") return multi("source", (options.sources ?? KOC_SOURCES).map((o) => ({ value: String(o.value), label: o.label ?? String(o.value) })));
   if (k === "update") {
-    const opts = source === KOC ? [{ value: "pending", label: "Pending" }, ...Object.entries(UPDATE_LABELS).filter(([v]) => v !== "pending").map(([value, label]) => ({ value, label }))] : countOptions(options.updates, (v) => UPDATE_LABELS[v] ?? v);
+    const opts = source === KOC ? [{ value: "pending", label: "Pending" }, ...Object.entries(UPDATE_LABELS).filter(([v]) => v !== "pending").map(([value, label]) => ({ value, label }))] : optionsOf(options.updates, (v) => UPDATE_LABELS[v] ?? v);
     return multi("update_status", opts);
   }
   if (k === "vendor") return multi("vendor_id", (options.vendors ?? []).map((v) => ({ value: String(v.id), label: v.name })), true);
@@ -86,14 +87,12 @@ function FilterContents({ button, source, filters, update, options, isAdmin }) {
     const opts = [{ value: "unassigned", label: "Unassigned" }, ...(options.vendors ?? []).map((v) => ({ value: String(v.id), label: v.name }))];
     return <ChoiceList options={opts} value={values} multi search onChange={(next) => update({ vendor_id: next.filter((v) => v !== "unassigned"), unassigned: next.includes("unassigned") ? "true" : "" })} />;
   }
-  if (k === "branch") return single("branch", (options.branches ?? []).map((b) => ({ value: String(b.id), label: `${b.name || `Branch #${b.id}`}${b.count == null ? "" : ` (${b.count})`}` })), true);
-  if (k === "origin") return multi("origin", countOptions(options.origins, (v) => ORIGIN_LABELS[v] ?? v));
+  if (k === "branch") return single("branch", (options.branches ?? []).map((b) => ({ value: String(b.id), label: b.name || `Branch #${b.id}` })), true);
+  if (k === "origin") return multi("origin", optionsOf(options.origins, (v) => ORIGIN_LABELS[v] ?? v));
   if (k === "shared_with") return single("shared_with", [{ value: NOT_SHARED, label: "Not shared yet" }, ...(options.shared_with ?? []).map((o) => ({ value: String(o.value), label: String(o.value) }))], true);
   if (k === "hot" || k === "hide_repeats") return <button type="button" onClick={() => update({ [k]: filters[k] ? "" : k === "hot" ? "yes" : "true" })} className="w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-gray-50">{filters[k] ? "✓ " : ""}{button.label}</button>;
   if (k === "needs_intervention") {
-    const count = (v) => (options.needs_intervention ?? []).find((o) => String(o.value).toLowerCase() === v || String(o.value) === String(v === "yes"))?.count;
-    const label = (v, text) => (count(v) == null ? text : `${text} (${count(v)})`);
-    return single("needs_intervention", [{ value: "yes", label: label("yes", "Yes") }, { value: "no", label: label("no", "No") }]);
+    return single("needs_intervention", [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]);
   }
   if (k === "has_phone" || k === "also_in" || k === "fits_budget") {
     const opts = k === "has_phone" ? [{ value: "yes", label: "Has phone" }, { value: "no", label: "No phone" }] : k === "also_in" ? [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] : [{ value: "true", label: "Fits budget" }, { value: "false", label: "Over budget" }];

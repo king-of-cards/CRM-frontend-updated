@@ -25,8 +25,8 @@ export const isGiftService = (service) =>
   String(service ?? "").toLowerCase().replace(/\s+/g, " ").trim() === GIFT_SERVICE.toLowerCase();
 
 // Filter options for the single-select "Other services" filter: filter-options.other_services
-// [{ value, count }] (most common first) -> [{ value, label }] with the count in the label
+// [{ value, count }] (most common first; the values present in the data) -> [{ value, label }], no counts
 export const otherServiceOptions = (list) =>
   (list ?? [])
     .filter((o) => o && o.value != null && String(o.value).trim() !== "")
-    .map((o) => ({ value: String(o.value), label: `${o.value}${o.count == null ? "" : ` (${o.count})`}` }));
+    .map((o) => ({ value: String(o.value), label: String(o.value) }));
