@@ -1,6 +1,6 @@
 import DateInput from "../shared/DateInput.jsx";
 import ContactActions from "../shared/ContactActions.jsx";
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { FileUp, Handshake, Loader2, PanelRightOpen, Plus } from "lucide-react";
 import { useAuth } from "../../auth/useAuth.js";
@@ -18,7 +18,8 @@ import { useLeadFilters } from "../leads/useLeadFilters.js";
 import { KOC, withoutKocAdminKeys } from "../leads/leadFilters.js";
 import { fieldCls } from "../crmLeads/Drawer.jsx";
 import KocAddLeadDialog from "./KocAddLeadDialog.jsx";
-import KocBulkUploadDialog from "./KocBulkUploadDialog.jsx";
+// The upload dialog's code loads only when it is opened (most visits never upload)
+const KocBulkUploadDialog = lazy(() => import("./KocBulkUploadDialog.jsx"));
 import KocLeadPanel from "./KocLeadPanel.jsx";
 import ExportMenu from "../shared/ExportMenu.jsx";
 import { flowLabels } from "../layout/leadFlow.js";
@@ -549,7 +550,7 @@ export default function VendorToKocLeads() {
         onSaved={onSaved}
       />
       {!seesAll && canEdit && dialog === "single" && <KocAddLeadDialog onClose={() => setDialog(null)} onAdded={done} />}
-      {!seesAll && canEdit && dialog === "bulk" && <KocBulkUploadDialog onClose={() => setDialog(null)} onImported={reload} />}
+      {!seesAll && canEdit && dialog === "bulk" && <Suspense fallback={null}><KocBulkUploadDialog onClose={() => setDialog(null)} onImported={reload} /></Suspense>}
     </SectionShell>
   );
 }

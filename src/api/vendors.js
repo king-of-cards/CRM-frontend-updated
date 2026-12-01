@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
 
 // Vendors (partners leads are assigned to), admin only.
 
@@ -6,7 +6,7 @@ import { apiRequest, peek } from "./client.js";
 // Admins get every vendor, active and inactive (docs section 10): only active ones may be chosen
 // for a manual assignment (crmAccess.js assignableVendors); an inactive vendor_id answers 422.
 export function listVendors({ includeInactive = false } = {}) {
-  return apiRequest("/vendors", { query: { include_inactive: includeInactive || undefined } });
+  return apiRequest("/vendors", { query: { include_inactive: includeInactive || undefined }, reuseMs: REFERENCE_REUSE_MS });
 }
 listVendors.peek = ({ includeInactive = false } = {}) => peek("/vendors", { include_inactive: includeInactive || undefined });
 

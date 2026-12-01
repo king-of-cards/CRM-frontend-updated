@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
 
 // Branches (stores) of spin leads, admin only. A branch's id is the id the spin wheel
 // stores on each lead.
@@ -6,7 +6,7 @@ import { apiRequest, peek } from "./client.js";
 // GET /api/v1/branches -> { branches: [{ id, name, code, city, vendor: { id, name } | null,
 //   is_active, source, spin_leads, ... }], unknown_branch_ids: ["13", ...] }
 export function listBranches() {
-  return apiRequest("/branches");
+  return apiRequest("/branches", { reuseMs: REFERENCE_REUSE_MS });
 }
 listBranches.peek = () => peek("/branches");
 

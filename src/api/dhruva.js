@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
 import { rawFetch, saveFile } from "./crmLeads.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
 
@@ -37,7 +37,7 @@ export function getDhruvaStats(filters) {
 getDhruvaStats.peek = (filters) => peek(withQuery(`${BASE}/leads/stats`, filters));
 
 export function getDhruvaFilterOptions() {
-  return apiRequest(`${BASE}/leads/filter-options`);
+  return apiRequest(`${BASE}/leads/filter-options`, { reuseMs: REFERENCE_REUSE_MS });
 }
 getDhruvaFilterOptions.peek = () => peek(`${BASE}/leads/filter-options`);
 

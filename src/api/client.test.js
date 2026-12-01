@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { apiRequest, clearCache, setAccessToken } from "./client.js";
+import { apiRequest, clearCache, hasFreshAnswer, setAccessToken } from "./client.js";
 
 // Brief reuse: no refetch when coming back to a page within a few seconds, one request for
 // identical GETs in flight, and any change (POST / PATCH / DELETE) makes the next GET ask again.
@@ -49,5 +49,36 @@ describe("GET reuse", () => {
     await apiRequest("/analytics/x", { query: { refresh: true } });
     await apiRequest("/analytics/x", { query: { refresh: true } });
     expect(calls).toHaveLength(2);
+  });
+});
+
+describe("reuse windows (reuseMs)", () => {
+  const realNow = Date.now;
+  let now = 1_000_000;
+  beforeEach(() => { now = 1_000_000; Date.now = () => now; });
+  afterAll(() => { Date.now = realNow; });
+
+  test("the default 10 s; a longer window reuses longer; 0 always asks", async () => {
+    await apiRequest("/things");
+    now += 11_000;
+    await apiRequest("/things"); // past 10 s: asks
+    expect(calls).toHaveLength(2);
+    now += 20_000;
+    await apiRequest("/things", { reuseMs: 25_000 }); // 20 s old, 25 s window: reused
+    expect(calls).toHaveLength(2);
+    expect(hasFreshAnswer("/things", { reuseMs: 25_000 })).toBe(true);
+    expect(hasFreshAnswer("/things")).toBe(false); // the default 10 s has passed
+    await apiRequest("/things", { reuseMs: 0 });
+    expect(calls).toHaveLength(3);
+  });
+  test("a change or a logout (clearCache) ends every window at once", async () => {
+    await apiRequest("/vendors", { reuseMs: 60_000 });
+    await apiRequest("/vendors/9", { method: "PATCH", body: { name: "New" } });
+    await apiRequest("/vendors", { reuseMs: 60_000 });
+    expect(calls.map((c) => c.method)).toEqual(["GET", "PATCH", "GET"]);
+    clearCache();
+    expect(hasFreshAnswer("/vendors", { reuseMs: 60_000 })).toBe(false);
+    await apiRequest("/vendors", { reuseMs: 60_000 });
+    expect(calls).toHaveLength(4);
   });
 });

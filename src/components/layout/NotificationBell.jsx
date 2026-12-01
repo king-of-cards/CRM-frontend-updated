@@ -22,13 +22,20 @@ import { dhruvaDirectionOf, flowOf } from "./leadFlow.js";
 import { ListSkeleton } from "../shared/Skeleton.jsx";
 
 const PAGE_SIZE = 10;
+// On a fresh start the bell waits this long, so the page's own requests go first (browsers run
+// about 6 requests at a time per server); after a page change it uses its reused answers at once
+const PAGE_FIRST_MS = 1000;
+const reusedCount = () => {
+  const r = getNotificationUnreadCount.reusable();
+  return r === undefined ? null : Number(r?.unread_count) || 0;
+};
 
 export default function NotificationBell({ variant = "default" }) {
   const navigate = useNavigate();
   const location = useLocation();
   const root = useRef(null);
   const [open, setOpen] = useState(false);
-  const [count, setCount] = useState(null);
+  const [count, setCount] = useState(reusedCount);
   const [countError, setCountError] = useState(false);
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(0);
@@ -53,10 +60,11 @@ export default function NotificationBell({ variant = "default" }) {
     followUpKey.current = flow;
   }, [flow]);
 
-  const refreshCount = useCallback(async () => {
+  // fresh: ask the server even within the 25 s reuse (opening the bell)
+  const refreshCount = useCallback(async ({ fresh = false } = {}) => {
     if (document.visibilityState !== "visible") return;
     try {
-      const result = await getNotificationUnreadCount();
+      const result = await getNotificationUnreadCount({ fresh });
       setCount(Number(result?.unread_count) || 0);
       setCountError(false);
     } catch {
@@ -80,7 +88,7 @@ export default function NotificationBell({ variant = "default" }) {
     }
   }, []);
 
-  const refreshFollowUps = useCallback(async () => {
+  const refreshFollowUps = useCallback(async ({ fresh = false } = {}) => {
     if (document.visibilityState !== "visible") return;
     const key = flow;
     if (followUpEmpty) {
@@ -92,6 +100,7 @@ export default function NotificationBell({ variant = "default" }) {
         days: 7,
         dhruva: followUpDhruva,
         sources: followUpSources ? followUpSources.split(",") : [],
+        fresh,
       });
       if (followUpKey.current !== key) return; // a late answer for another flow
       setFollowUps({ flow: key, counts: result.counts ?? {}, error: false });
@@ -103,19 +112,30 @@ export default function NotificationBell({ variant = "default" }) {
 
   useEffect(() => {
     let timer = null;
+    let delay = null;
+    const load = () => { refreshCount(); refreshFollowUps(); };
     const stop = () => {
       if (timer) clearInterval(timer);
+      if (delay) clearTimeout(delay);
       timer = null;
+      delay = null;
     };
-    const start = () => {
+    // first: the bell just appeared (page load or page change). With reusable answers (a page change
+    // within 25 s) it loads at once, from them; otherwise it lets the page's requests go first.
+    const start = (first = false) => {
       if (document.visibilityState !== "visible" || timer) return;
-      refreshCount();
-      refreshFollowUps();
-      timer = setInterval(() => { refreshCount(); refreshFollowUps(); }, 30_000);
+      const reusable = getNotificationUnreadCount.reusable() !== undefined && (followUpEmpty || getFollowUpReminders.reusable({
+        days: 7,
+        dhruva: followUpDhruva,
+        sources: followUpSources ? followUpSources.split(",") : [],
+      }));
+      if (first && !reusable) delay = setTimeout(load, PAGE_FIRST_MS);
+      else load();
+      timer = setInterval(load, 30_000);
     };
     const onFocus = () => { refreshCount(); refreshFollowUps(); };
     const onVisibility = () => document.visibilityState === "visible" ? start() : stop();
-    start();
+    start(true);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -123,7 +143,7 @@ export default function NotificationBell({ variant = "default" }) {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [refreshCount, refreshFollowUps]);
+  }, [refreshCount, refreshFollowUps, followUpEmpty, followUpDhruva, followUpSources]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -143,9 +163,10 @@ export default function NotificationBell({ variant = "default" }) {
     const next = !open;
     setOpen(next);
     if (next) {
+      // Opening the bell always asks the server (not the 25 s reuse)
       loadPage(1);
-      refreshCount();
-      refreshFollowUps();
+      refreshCount({ fresh: true });
+      refreshFollowUps({ fresh: true });
     }
   }
 

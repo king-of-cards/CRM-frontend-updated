@@ -171,11 +171,23 @@ export function markDataChanged() {
   generation += 1;
 }
 
-function freshAnswer(url, query) {
-  if (typeof window === "undefined" || query?.refresh) return undefined;
+// reuseMs: how long this answer may be reused (default FRESH_MS). Data that changes slowly asks for
+// longer (the bell's counts: 25 s; filter options, vendors, branches, users: 60 s); 0 = always ask.
+// Any change (generation) and logout (clearCache) end every window at once.
+function freshAnswer(url, query, reuseMs = FRESH_MS) {
+  if (typeof window === "undefined" || query?.refresh || !reuseMs) return undefined;
   const mark = fresh.get(url);
   const hit = loadCache().get(url);
-  return mark && hit && mark.gen === generation && Date.now() - mark.at < FRESH_MS ? hit : undefined;
+  return mark && hit && mark.gen === generation && Date.now() - mark.at < reuseMs ? hit : undefined;
+}
+
+// Reference data that changes rarely (filter options, vendors, branches, users): reused for 60 s
+// across pages; any change made in the app (or logout) ends the reuse at once, as for every GET
+export const REFERENCE_REUSE_MS = 60_000;
+
+// Would apiRequest(path, { query, reuseMs }) answer from the reuse window (no request)?
+export function hasFreshAnswer(path, { query, reuseMs = FRESH_MS } = {}) {
+  return Boolean(freshAnswer(buildUrl(path, query), query, reuseMs));
 }
 
 export function clearCache() {
@@ -196,16 +208,17 @@ export function clearCache() {
  *   form  -> sent as application/x-www-form-urlencoded (used by /auth/login)
  *   query -> URL query parameters; empty values are skipped
  *   auth  -> attach the access token and retry once after a refresh on 401 (default true)
+ *   reuseMs -> GET only: reuse an answer this recent (default 10 s; 0 = always ask the server)
  */
 export function apiRequest(path, options = {}) {
-  const { method = "GET", query, auth = true } = options;
+  const { method = "GET", query, auth = true, reuseMs } = options;
   if (method !== "GET") {
     markDataChanged();
     return send(path, options).finally(markDataChanged);
   }
   if (!auth) return send(path, options);
   const url = buildUrl(path, query);
-  const reuse = freshAnswer(url, query);
+  const reuse = freshAnswer(url, query, reuseMs);
   if (reuse) return Promise.resolve(reuse.data);
   const gen = generation;
   const key = `${gen} ${url}`;

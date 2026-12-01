@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
 import { rawFetch, saveFile } from "./crmLeads.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
 
@@ -49,7 +49,7 @@ export async function downloadKocTemplate(format = "xlsx") {
 
 // ── Vendors (admin): [{ id, name, is_active, lead_count }] ──
 export function listKocVendors() {
-  return apiRequest(`${BASE}/vendors`);
+  return apiRequest(`${BASE}/vendors`, { reuseMs: REFERENCE_REUSE_MS });
 }
 listKocVendors.peek = () => peek(`${BASE}/vendors`);
 

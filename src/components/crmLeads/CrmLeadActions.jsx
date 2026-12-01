@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Download, FileUp, Plus, UserPlus, X } from "lucide-react";
 import { archiveCrmLead, exportCrmLeads, unarchiveCrmLead } from "../../api/crmLeads.js";
 import AddLeadDialog from "./AddLeadDialog.jsx";
-import BulkUploadDialog from "./BulkUploadDialog.jsx";
+// The upload dialog's code loads only when it is opened (most visits never upload)
+const BulkUploadDialog = lazy(() => import("./BulkUploadDialog.jsx"));
 import EditLeadDialog from "./EditLeadDialog.jsx";
 import { onCrmLeadEvent } from "./crmLeadEvents.js";
 import { errorText } from "./crmLeadUtils.js";
@@ -202,7 +203,7 @@ export default function CrmLeadActions({ source, exportParams, onChanged }) {
           }}
         />
       )}
-      {dialog === "bulk" && <BulkUploadDialog source={source} onClose={closeDialog} onImported={() => onChanged?.()} />}
+      {dialog === "bulk" && <Suspense fallback={null}><BulkUploadDialog source={source} onClose={closeDialog} onImported={() => onChanged?.()} /></Suspense>}
       {editKey && (
         <EditLeadDialog
           source={source}

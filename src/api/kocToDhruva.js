@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
 import { rawFetch, saveFile } from "./crmLeads.js";
 import { parseCsvHeader } from "../components/crmLeads/crmLeadUtils.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
@@ -42,7 +42,7 @@ getKocToDhruvaStats.peek = (filters) => peek(withQuery(`${BASE}/leads/stats`, fi
 
 // -> budgets, pincodes, branches, origins, updates, occasions, quantity_range
 export function getKocToDhruvaFilterOptions() {
-  return apiRequest(`${BASE}/leads/filter-options`);
+  return apiRequest(`${BASE}/leads/filter-options`, { reuseMs: REFERENCE_REUSE_MS });
 }
 getKocToDhruvaFilterOptions.peek = () => peek(`${BASE}/leads/filter-options`);
 

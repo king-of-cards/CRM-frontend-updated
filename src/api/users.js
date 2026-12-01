@@ -1,8 +1,8 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
 
 // GET /api/v1/users?skip=&limit=   (admin only)
 export function listUsers({ skip = 0, limit = 100 } = {}) {
-  return apiRequest("/users", { query: { skip, limit } });
+  return apiRequest("/users", { query: { skip, limit }, reuseMs: REFERENCE_REUSE_MS });
 }
 listUsers.peek = ({ skip = 0, limit = 100 } = {}) => peek("/users", { skip, limit });
 

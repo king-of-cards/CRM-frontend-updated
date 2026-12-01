@@ -1,5 +1,5 @@
 import DateInput from "../components/shared/DateInput.jsx";
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { FileUp, PanelRightOpen, Plus, Star } from "lucide-react";
 import ExportMenu from "../components/shared/ExportMenu.jsx";
@@ -20,7 +20,8 @@ import { AmountCell } from "../components/leads/InlineCrm.jsx";
 import { fieldCls } from "../components/crmLeads/Drawer.jsx";
 import { UPDATE_OPTIONS } from "../api/leadCrm.js";
 import DhruvaAddLeadDialog from "../components/vendorToKoc/DhruvaAddLeadDialog.jsx";
-import DhruvaBulkUploadDialog from "../components/vendorToKoc/DhruvaBulkUploadDialog.jsx";
+// The upload dialog's code loads only when it is opened (most visits never upload)
+const DhruvaBulkUploadDialog = lazy(() => import("../components/vendorToKoc/DhruvaBulkUploadDialog.jsx"));
 import DhruvaLeadPanel from "../components/vendorToKoc/DhruvaLeadPanel.jsx";
 import { dateTimeText, dayText, dhruvaErrors, dhruvaStatCards, eventDatesOf, eventDatesText, phoneEntriesOf, phonesOf, rupeesText, statusLabel, PENDING } from "./dhruvaUtils.js";
 import { SkeletonRows } from "../components/shared/Skeleton.jsx";
@@ -191,6 +192,6 @@ export default function DhruvaLeads() {
 
     <DhruvaLeadPanel lead={openLead} isAdmin={isAdmin} isHot={openLead ? isHot(openLead) : false} hotPending={openLead ? Boolean(hotPending[String(openLead.id)]) : false} onToggleHot={canToggleHot && openLead && !openLead.archived ? () => toggleHot(openLead) : null} showHot={showHot} whatsappStatuses={whatsappStatuses} onClose={() => setOpenLead(null)} onSaved={onSaved} onArchived={(res) => { reload(); setOpenLead((old) => old ? { ...old, ...(res ?? {}), archived: !old.archived } : null); }} />
     {canEdit && dialog === "single" && <DhruvaAddLeadDialog isAdmin={isAdmin} whatsappStatuses={whatsappStatuses} onClose={() => setDialog(null)} onAdded={done} />}
-    {canUpload && dialog === "bulk" && <DhruvaBulkUploadDialog isAdmin={isAdmin} onClose={() => setDialog(null)} onImported={reload} />}
+    {canUpload && dialog === "bulk" && <Suspense fallback={null}><DhruvaBulkUploadDialog isAdmin={isAdmin} onClose={() => setDialog(null)} onImported={reload} /></Suspense>}
   </SectionShell></DashboardLayout>;
 }

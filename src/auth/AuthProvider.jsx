@@ -1,32 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as authApi from "../api/auth.js";
-import { clearCache, setSessionExpiredHandler } from "../api/client.js";
+import { setSessionExpiredHandler } from "../api/client.js";
 import { AuthContext } from "./context.js";
 import { canEdit, isViewer, seesAdminData } from "./permissions.js";
+import { endSession, savedUser, saveUser } from "./session.js";
 
 // Holds the logged-in user for the whole app.
 //
 // Fast start: the user from the last visit in this tab is shown straight away
 // (from sessionStorage), so pages render immediately while the session is checked
 // in the background. If the session turns out to be gone, the user is logged out.
-const USER_KEY = "crm-user";
-
-function savedUser() {
-  try {
-    return JSON.parse(sessionStorage.getItem(USER_KEY) || "null");
-  } catch {
-    return null;
-  }
-}
-
-function saveUser(user) {
-  try {
-    if (user) sessionStorage.setItem(USER_KEY, JSON.stringify(user));
-    else sessionStorage.removeItem(USER_KEY);
-  } catch {
-    // storage unavailable: just no fast start next time
-  }
-}
 
 export default function AuthProvider({ children }) {
   const [user, setUserState] = useState(savedUser);
@@ -34,8 +17,8 @@ export default function AuthProvider({ children }) {
 
   const setUser = useCallback((next) => {
     setUserState(next);
-    saveUser(next);
-    if (!next) clearCache();
+    if (next) saveUser(next);
+    else endSession();
   }, []);
 
   useEffect(() => {

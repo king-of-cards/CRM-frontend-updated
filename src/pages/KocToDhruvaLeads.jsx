@@ -1,6 +1,6 @@
 import DateInput from "../components/shared/DateInput.jsx";
 import ContactActions from "../components/shared/ContactActions.jsx";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { FileUp, PanelRightOpen, Send } from "lucide-react";
 import ExportMenu from "../components/shared/ExportMenu.jsx";
@@ -27,7 +27,8 @@ import { branchOf } from "../components/leads/stores.js";
 import BranchCell from "../components/leads/BranchCell.jsx";
 import { fieldCls } from "../components/crmLeads/Drawer.jsx";
 import KocToDhruvaLeadPanel from "../components/vendorToKoc/KocToDhruvaLeadPanel.jsx";
-import BulkUploadDialog from "../components/crmLeads/BulkUploadDialog.jsx";
+// The upload dialog's code loads only when it is opened (most visits never upload)
+const BulkUploadDialog = lazy(() => import("../components/crmLeads/BulkUploadDialog.jsx"));
 import { dateTimeText, dayText, dhruvaErrors } from "./dhruvaUtils.js";
 import { budgetText, quantityText, spinField } from "./kocToDhruvaUtils.js";
 import { SkeletonRows } from "../components/shared/Skeleton.jsx";
@@ -306,11 +307,13 @@ export default function KocToDhruvaLeads() {
           onToggleHot={canToggleHot && openLead ? () => toggleHot(openLead) : null}
         />
         {canUpload && uploading && (
-          <BulkUploadDialog
-            source="koc_to_dhruva"
-            onClose={() => setUploading(false)}
-            onImported={() => setReloadKey((k) => k + 1)}
-          />
+          <Suspense fallback={null}>
+            <BulkUploadDialog
+              source="koc_to_dhruva"
+              onClose={() => setUploading(false)}
+              onImported={() => setReloadKey((k) => k + 1)}
+            />
+          </Suspense>
         )}
       </SectionShell>
     </DashboardLayout>
