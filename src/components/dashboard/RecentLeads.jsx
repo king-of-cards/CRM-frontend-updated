@@ -11,7 +11,7 @@ import { pincodeArea } from "../leads/pincode.js";
 import { storeFor } from "../leads/stores.js";
 import BranchCell from "../leads/BranchCell.jsx";
 import { useVendors } from "../leads/InlineCrm.jsx";
-import LeadSearch from "../leads/LeadSearch.jsx";
+import { suggestionsFrom, suggestQuery } from "../leads/searchMatch.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { withCrm } from "../leads/CrmColumns.jsx";
 import {
@@ -306,39 +306,26 @@ export default function RecentLeads({ source = "spin" }) {
   if (!canSeeLeads) return null;
   const items = data?.items ?? [];
 
-  // Search suggestions: the best matching leads (name, phone, email, branch)
-  function suggestLeads(q) {
-    const sort = createdCol || undefined;
-    return listLeads(source, {
-      page: 1,
-      page_size: 10,
-      search: q,
-      sort,
-      order: sort ? "desc" : undefined,
-    }).then((res) => {
-      const ff = pick(res.columns);
-      // page_size must be 10 / 25 / 50 / 100: ask for 10, suggest the first 7
-      return res.items.slice(0, 7).map((l) => {
-        const name = (ff.name && l[ff.name]) || "Unnamed lead";
-        const phone = ff.phone && l[ff.phone] ? String(l[ff.phone]) : null;
-        const email = ff.email && l[ff.email] ? String(l[ff.email]) : null;
-        const b = locationOf(l, ff, branches).branch;
-        return {
-          key: l.id,
-          title: name,
-          subtitle: [
-            phone,
-            email,
-            ff.pincode && l[ff.pincode] ? `Pincode ${l[ff.pincode]}` : null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          meta: b?.name ?? null,
-          searchText: phone || email || name,
-        };
-      });
-    });
-  }
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters, the
+  // first 8 (name, phone, email, city; the branch as a badge). Picking one opens it.
+  const suggest = {
+    fetch: (q) =>
+      listLeads(source, suggestQuery(query, q)).then((res) => {
+        const ff = pick(res.columns ?? []);
+        return suggestionsFrom(res, (l) => {
+          const loc = locationOf(l, ff, branches);
+          return {
+            key: l.id,
+            name: ff.name && l[ff.name] ? String(l[ff.name]) : null,
+            phones: ff.phone && l[ff.phone] ? [String(l[ff.phone])] : [],
+            email: ff.email && l[ff.email] ? String(l[ff.email]) : null,
+            city: loc.area ?? loc.branch?.city ?? null,
+            meta: loc.branch?.name ?? null,
+          };
+        });
+      }),
+    onPick: (item) => setOpenKey(item.key),
+  };
 
   const pkName = "id";
 
@@ -381,18 +368,8 @@ export default function RecentLeads({ source = "spin" }) {
           isAdmin={seesAll}
           sorts={sorts}
           sortValue={sortValue}
-          renderSearch={({ value, onChange }) => (
-            <LeadSearch
-              value={value}
-              onChange={onChange}
-              placeholder="Search name, phone, email…"
-              fetchSuggestions={suggestLeads}
-              onPick={(sug) => {
-                onChange(sug.searchText);
-                setOpenKey(sug.key);
-              }}
-            />
-          )}
+          placeholder="Search name, phone, email, city…"
+          suggest={suggest}
         />
       }
       footer={

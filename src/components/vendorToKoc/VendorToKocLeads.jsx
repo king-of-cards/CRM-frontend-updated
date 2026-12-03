@@ -15,6 +15,7 @@ import { parseSort } from "../dashboard/FilterSelect.jsx";
 import { CARD_AMOUNTS, fmt, Pagination, SectionShell } from "../leads/LeadKit.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
+import { describeVendorToKoc, suggestionsFrom, suggestQuery } from "../leads/searchMatch.js";
 import { KOC, withoutKocAdminKeys } from "../leads/leadFilters.js";
 import { fieldCls } from "../crmLeads/Drawer.jsx";
 import KocAddLeadDialog from "./KocAddLeadDialog.jsx";
@@ -168,6 +169,11 @@ export default function VendorToKocLeads() {
   const [dialog, setDialog] = useState(null); // "single" | "bulk"
   const [exporting, setExporting] = useState(false);
   const [openId, setOpenId] = useState(null); // the lead shown in the details panel
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listKocLeads(suggestQuery(apiFilters, q)).then((res) => suggestionsFrom(res, (l) => describeVendorToKoc(l, { showVendor: seesAll }))),
+    onPick: (item) => setOpenId(item.key),
+  };
   const [hotOverrides, setHotOverrides] = useState({});
   const [hotPending, setHotPending] = useState({});
   const [userNames, setUserNames] = useState({}); // admins: login id -> name ("Added by")
@@ -331,6 +337,7 @@ export default function VendorToKocLeads() {
           sorts={sorts}
           sortValue={sortValue}
           placeholder="Search name, city or phone…"
+          suggest={suggest}
         />
       }
       footer={

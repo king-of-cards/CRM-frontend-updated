@@ -14,6 +14,7 @@ import { parseSort } from "../components/dashboard/FilterSelect.jsx";
 import { CARD_AMOUNTS, Pagination, SectionShell } from "../components/leads/LeadKit.jsx";
 import LeadFilterBar from "../components/leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../components/leads/useLeadFilters.js";
+import { describeDhruva, suggestionsFrom, suggestQuery } from "../components/leads/searchMatch.js";
 import { DHRUVA } from "../components/leads/leadFilters.js";
 import { kpiCards, pendingCardFilter } from "../components/leads/kpiCards.js";
 import { AmountCell } from "../components/leads/InlineCrm.jsx";
@@ -73,6 +74,11 @@ export default function DhruvaLeads() {
   const [error, setError] = useState(null); const [message, setMessage] = useState(null);
   const [reloadKey, setReloadKey] = useState(0); const [dialog, setDialog] = useState(null);
   const [openLead, setOpenLead] = useState(null); const [exporting, setExporting] = useState(false);
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listDhruvaLeads(suggestQuery(query, q)).then((res) => suggestionsFrom(res, (l) => describeDhruva(l, phonesOf))),
+    onPick: (item) => setOpenLead(item.row),
+  };
   const reload = useCallback(() => setReloadKey((n) => n + 1), []);
   useEffect(() => setPage(1), [queryKey, sortValue, pageSize]);
   useEffect(() => { getDhruvaFilterOptions().then(setOptions).catch(() => {}); }, [reloadKey]);
@@ -128,7 +134,7 @@ export default function DhruvaLeads() {
   return <DashboardLayout title="Dhruva → KOC" description={seesAll ? "Leads added by Dhruva team members" : "Leads you and your team have added"}><SectionShell theme="whatsapp" icon={Star} title="Dhruva → KOC" subtitle={seesAll ? "Leads added by Dhruva team members" : "Leads you and your team have added"}
     action={<div className="flex flex-wrap gap-2">{canEdit && <button type="button" onClick={() => setDialog("single")} className="flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-linear-to-r from-brand-600 to-brand-800 px-4 py-2 text-sm font-medium text-white shadow-md shadow-brand-700/25 sm:min-h-0"><Plus size={15} />Add lead</button>}{canUpload && <button type="button" onClick={() => setDialog("bulk")} className="flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 sm:min-h-0"><FileUp size={15} />Bulk upload</button>}<ExportMenu onExport={runExport} busy={exporting} /></div>}
     message={message ?? error} stats={statsCards}
-    toolbar={<LeadFilterBar source={DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={sorts} sortValue={sortValue} placeholder="Search name, phone, venue, WhatsApp status, notes…" />}
+    toolbar={<LeadFilterBar source={DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={sorts} sortValue={sortValue} placeholder="Search name, phone, venue, WhatsApp status, notes…" suggest={suggest} />}
     footer={<Pagination page={page} pageSize={pageSize} total={data?.total} onPage={setPage} onPageSize={setPageSize} disabled={loading} onPrefetch={(n) => listDhruvaLeads(listParams(n)).catch(() => {})} />}>
     {/* Phones: one card per lead (the wide table is for md and up); the full details are in the panel */}
     <ul aria-label="Leads" className={`divide-y divide-gray-100 border-t border-gray-100 transition-opacity md:hidden ${loading && data ? "opacity-50" : ""}`}>

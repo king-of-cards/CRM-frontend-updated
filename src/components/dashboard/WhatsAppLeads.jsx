@@ -20,6 +20,7 @@ import { kpiCards, pendingCardFilter } from "../leads/kpiCards.js";
 import CrmRowBadge from "../crmLeads/CrmRowBadge.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
+import { describeWhatsApp, suggestionsFrom, suggestQuery } from "../leads/searchMatch.js";
 
 // International leads (WhatsApp numbers) from the International Google Sheet.
 
@@ -52,6 +53,12 @@ export default function WhatsAppLeads() {
   );
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [openKey, setOpenKey] = useState(null); // a lead picked from the search suggestions
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listLeads(SOURCE, suggestQuery(query, q)).then((res) => suggestionsFrom(res, describeWhatsApp)),
+    onPick: (item) => setOpenKey(item.key),
+  };
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   const { lastSync, syncing, message, sync } = useSheetSync(isAdmin ? SOURCE : null, reload); // sheet sync: admins only
@@ -131,7 +138,8 @@ export default function WhatsAppLeads() {
           isAdmin={seesAll}
           sorts={SORTS}
           sortValue={sortValue}
-          placeholder="Search country, number or date"
+          placeholder="Search number, country…"
+          suggest={suggest}
         />
       }
       footer={
@@ -147,6 +155,8 @@ export default function WhatsAppLeads() {
       }
     >
       <LeadTable
+        openKey={openKey}
+        onOpened={() => setOpenKey(null)}
         theme="whatsapp"
         rows={items}
         rowKey={(l) => l.id}

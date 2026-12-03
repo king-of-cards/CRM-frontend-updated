@@ -21,6 +21,7 @@ import { kpiCards, pendingCardFilter } from "../leads/kpiCards.js";
 import CrmRowBadge from "../crmLeads/CrmRowBadge.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
+import { describeWedding, suggestionsFrom, suggestQuery } from "../leads/searchMatch.js";
 
 // Wedding & event photography leads from the Wedding Google Sheet.
 
@@ -60,6 +61,12 @@ export default function WeddingLeads() {
   );
   const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [openKey, setOpenKey] = useState(null); // a lead picked from the search suggestions
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listLeads(SOURCE, suggestQuery(query, q)).then((res) => suggestionsFrom(res, describeWedding)),
+    onPick: (item) => setOpenKey(item.key),
+  };
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   const { lastSync, syncing, message, sync } = useSheetSync(isAdmin ? SOURCE : null, reload); // sheet sync: admins only
@@ -140,6 +147,7 @@ export default function WeddingLeads() {
           sorts={SORTS}
           sortValue={sortValue}
           placeholder="Search name, phone, city…"
+          suggest={suggest}
         />
       }
       footer={
@@ -155,6 +163,8 @@ export default function WeddingLeads() {
       }
     >
       <LeadTable
+        openKey={openKey}
+        onOpened={() => setOpenKey(null)}
         theme="wedding"
         rows={items}
         rowKey={(l) => l.id}

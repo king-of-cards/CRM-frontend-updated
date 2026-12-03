@@ -19,6 +19,7 @@ import { toggleHotOptimistically } from "../components/leads/hotLeadToggle.js";
 import { CARD_AMOUNTS, Pagination, SectionShell } from "../components/leads/LeadKit.jsx";
 import LeadFilterBar from "../components/leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../components/leads/useLeadFilters.js";
+import { describeKocToDhruva, suggestionsFrom, suggestQuery } from "../components/leads/searchMatch.js";
 import { KOC_TO_DHRUVA } from "../components/leads/leadFilters.js";
 import { kpiCards, pendingCardFilter } from "../components/leads/kpiCards.js";
 import { AmountCell, UpdateCell } from "../components/leads/InlineCrm.jsx";
@@ -142,6 +143,11 @@ export default function KocToDhruvaLeads() {
   }), [branches]);
   const items = useMemo(() => (data?.items ?? []).map((l) => ({ ...l, display: displayOf(l) })), [data, displayOf]);
   const openLead = openKey == null ? null : items.find((l) => String(l.lead_key) === String(openKey)) ?? null;
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listKocToDhruvaLeads(suggestQuery(query, q)).then((res) => suggestionsFrom(res, (l) => describeKocToDhruva(l, displayOf(l)))),
+    onPick: (item) => setOpenKey(item.key),
+  };
 
   // Notification / follow-up links: ?notification_lead_key=… opens that lead once it's listed
   useEffect(() => {
@@ -209,7 +215,7 @@ export default function KocToDhruvaLeads() {
         </div>}
         message={message ?? error}
         stats={kpiCards(stats?.kpis, pendingCardFilter(filters, update))}
-        toolbar={<LeadFilterBar source={KOC_TO_DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={SORTS} sortValue={sortValue} placeholder="Search name, phone, email, occasion…" />}
+        toolbar={<LeadFilterBar source={KOC_TO_DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={SORTS} sortValue={sortValue} placeholder="Search name, phone, email, city, occasion…" suggest={suggest} />}
         footer={<Pagination page={page} pageSize={pageSize} total={data?.total} onPage={setPage} onPageSize={setPageSize} disabled={loading} onPrefetch={(n) => listKocToDhruvaLeads(listParams(n)).catch(() => {})} />}
       >
         {/* Phones: one card per lead (the wide table is for md and up); the full details are in the panel */}
