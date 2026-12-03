@@ -28,7 +28,11 @@ export const seesAdminData = (user) => ["admin", "viewer"].includes(roleOf(user)
 export const canManage = (user) => roleOf(user) === "admin";
 
 // Pages a view-only login can't open: sent to the dashboard
-export const VIEWER_BLOCKED_PATHS = ["/users", "/vendors", "/settings", "/branches"];
+// (Team, /users, opens for them read-only: only its Vendors section and lead rules, docs section 22)
+export const VIEWER_BLOCKED_PATHS = ["/settings", "/branches"];
+
+// Admin-and-view-only pages: vendor and Dhruva logins never open them (Already with KOC, docs section 21)
+export const ADMIN_DATA_PATHS = ["/already-with-koc"];
 
 // The KOC → Vendors sources and their list pages, in /auth/me's order
 export const KOC_SOURCES = ["spin", "whatsapp", "wedding", "wedding_planner"];
@@ -57,6 +61,7 @@ export function redirectFor(user, pathname) {
   if (!user) return "/login";
   if (roleOf(user) === "dhruva" && !["/dashboard", ...DHRUVA_PATHS].includes(pathname)) return "/dashboard?flow=dhruva";
   if (roleOf(user) === "vendor" && DHRUVA_PATHS.includes(pathname)) return "/dashboard";
+  if (ADMIN_DATA_PATHS.includes(pathname) && !seesAdminData(user)) return "/dashboard";
   // Vendor logins: another source's list goes to their dashboard
   if (roleOf(user) === "vendor") {
     const source = Object.keys(SOURCE_PAGE).find((s) => SOURCE_PAGE[s] === pathname);
@@ -71,7 +76,8 @@ export function navFor(user) {
   const role = roleOf(user);
   const linkedVendor = role === "vendor" && Boolean(user?.vendor);
   return {
-    team: role === "admin",
+    // Team: admins manage it; view-only logins read its Vendors section and lead rules
+    team: role === "admin" || role === "viewer",
     settings: role === "admin" || role === "vendor",
     // WhatsApp settings (alert recipients): admins only
     whatsapp: role === "admin",

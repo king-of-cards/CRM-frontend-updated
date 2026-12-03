@@ -67,7 +67,17 @@ describe("tabs per flow", () => {
   });
   test("the switch shows on the Dashboard and every lead list (including dhruva)", () => {
     expect(FLOW_PAGES.sort()).toEqual(
-      ["/dashboard", "/dhruva-leads", "/koc-to-dhruva", "/leads/international", "/leads/spin", "/leads/wedding", "/leads/wedding-planner", "/vendor-to-koc"].sort(),
+      ["/already-with-koc", "/dashboard", "/dhruva-leads", "/koc-to-dhruva", "/leads/international", "/leads/spin", "/leads/wedding", "/leads/wedding-planner", "/vendor-to-koc"].sort(),
     );
+  });
+  test("Already with KOC: a Vendors → KOC tab for admins and view-only logins only", () => {
+    expect(tabsFor("vendors", undefined, { adminData: true }).map((t) => [t.label, t.to])).toEqual([
+      ["Dashboard", "/dashboard?flow=vendors"],
+      ["Vendors → KOC", "/vendor-to-koc"],
+      ["Already with KOC", "/already-with-koc"],
+    ]);
+    expect(tabsFor("vendors").map((t) => t.path)).not.toContain("/already-with-koc");
+    expect(tabsFor("", undefined, { adminData: true }).map((t) => t.path)).not.toContain("/already-with-koc");
+    expect(flowOf("/already-with-koc")).toBe("vendors");
   });
 });

@@ -3,7 +3,7 @@ import { Download, FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-rea
 import { bulkAddKocLeads, downloadKocTemplate, previewKocUpload } from "../../api/vendorToKoc.js";
 import Drawer, { Alert, fieldCls, primaryBtn, secondaryBtn } from "../crmLeads/Drawer.jsx";
 import { readSheetNames } from "../crmLeads/xlsxSheets.js";
-import { fieldErrors, kocErrors, mapKocRecheck, rowKind, rowsToKocCsv } from "./kocUtils.js";
+import { fieldErrors, kocErrors, mapKocRecheck, rowKind, rowsToKocCsv, savedResultText } from "./kocUtils.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { flowLabels } from "../layout/leadFlow.js";
 import { duplicateText } from "../shared/duplicates.js";
@@ -11,7 +11,8 @@ import { duplicateText } from "../shared/duplicates.js";
 // Vendors → KOC bulk upload (docs section 11; vendor logins only): template → file (+ sheet) →
 // preview (nothing saved) → fix / remove rows, re-checked on blur or with "Re-check" →
 // submit the valid ones (POST /leads/bulk) → result. Errors are shown exactly as the API
-// returns them, matched by field, never by their text.
+// returns them, matched by field, never by their text. Rows already with KOC (docs section 21) are
+// skipped: shown as "Already with KOC" (never where KOC has the phone), read-only and never sent.
 const MAX_BYTES = 5 * 1024 * 1024;
 const COLS = [
   { key: "name", label: "Name" },
@@ -50,6 +51,7 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
     valid: kinds.filter((k) => k === "valid").length,
     invalid: kinds.filter((k) => k === "invalid").length,
     duplicate: kinds.filter((k) => k === "duplicate").length,
+    already: kinds.filter((k) => k === "already").length,
   };
 
   async function template(format) {
@@ -89,7 +91,7 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
     setError("");
     try {
       const res = await previewKocUpload(file, { sheetName: isXlsx ? sheet : undefined });
-      setRows(res.rows.map((r) => ({ ...r, rev: 0, dirty: false, fixable: rowKind(r) !== "valid" })));
+      setRows(res.rows.map((r) => ({ ...r, rev: 0, dirty: false, fixable: !["valid", "already"].includes(rowKind(r)) })));
       setStep("preview");
     } catch (err) {
       setError(kocErrors(err).message);
@@ -200,9 +202,9 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
           <button type="button" onClick={submit} disabled={!counts.valid || Boolean(busy)} className={primaryBtn}>
             {busy === "submit" ? "Submitting…" : `Submit ${counts.valid} ${counts.valid === 1 ? "lead" : "leads"}`}
           </button>
-          {(counts.invalid > 0 || counts.duplicate > 0) && (
+          {(counts.invalid > 0 || counts.duplicate > 0 || counts.already > 0) && (
             <p className="mt-1 text-[11px] text-gray-500">
-              Skipping {[counts.invalid && `${counts.invalid} invalid`, counts.duplicate && `${counts.duplicate} duplicate`]
+              Skipping {[counts.invalid && `${counts.invalid} invalid`, counts.duplicate && `${counts.duplicate} duplicate`, counts.already && `${counts.already} already with KOC`]
                 .filter(Boolean)
                 .join(" and ")}
               .
@@ -287,10 +289,11 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
 
         {step === "preview" && (
           <>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Count label="Valid" n={counts.valid} cls="bg-emerald-50 text-emerald-700 ring-emerald-100" />
               <Count label="Invalid" n={counts.invalid} cls="bg-red-50 text-red-700 ring-red-100" />
               <Count label="Duplicate (skipped)" n={counts.duplicate} cls="bg-gray-50 text-gray-700 ring-gray-100" />
+              <Count label="Already with KOC (skipped)" n={counts.already} cls="bg-sky-50 text-sky-800 ring-sky-100" />
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -328,11 +331,14 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
                                 ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
                                 : kind === "invalid"
                                   ? "bg-red-50 text-red-700 ring-red-200"
-                                  : "bg-gray-100 text-gray-700 ring-gray-200"
+                                  : kind === "already"
+                                    ? "bg-sky-50 text-sky-800 ring-sky-200"
+                                    : "bg-gray-100 text-gray-700 ring-gray-200"
                             }`}
                           >
-                            {kind === "valid" ? "Valid" : kind === "invalid" ? "Invalid" : "Duplicate"}
+                            {kind === "valid" ? "Valid" : kind === "invalid" ? "Invalid" : kind === "already" ? "Already with KOC" : "Duplicate"}
                           </span>
+                          {kind === "already" && <span className="mt-1 block text-[11px] text-gray-500">Skipped · won't be added</span>}
                           {kind === "duplicate" && (
                             <span className="mt-1 block max-w-[220px] text-[11px] leading-tight text-gray-600">{duplicateText(r.duplicate)}</span>
                           )}
@@ -363,7 +369,7 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
                           );
                         })}
                         <td className="px-3 py-2">
-                          {r.fixable && (
+                          {(r.fixable || kind === "already") && (
                             <button
                               type="button"
                               onClick={() => remove(r.row)}
@@ -387,10 +393,10 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
         {step === "result" && result && (
           <>
             <Alert kind={result.added ? "success" : "warning"}>
-              <p className="font-semibold">{result.added === 1 ? "1 lead added." : `${result.added} leads added.`}</p>
+              <p className="font-semibold">{savedResultText(result.added, result.already_with_koc)}</p>
               <p className="mt-0.5">
                 {result.duplicates_skipped} duplicates skipped · {result.failed} failed
-                {result.notSent.length ? ` · ${result.notSent.length} not sent (invalid or duplicate in the preview)` : ""}
+                {result.notSent.length ? ` · ${result.notSent.length} not sent (invalid, duplicate or already with KOC in the preview)` : ""}
               </p>
             </Alert>
             {result.errors.length > 0 && (

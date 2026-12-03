@@ -17,9 +17,10 @@ import {
   UserCog,
   X,
   MessageCircle,
+  UserCheck,
 } from "lucide-react";
 import { useAuth } from "../../auth/useAuth.js";
-import { navFor, visibleSources } from "../../auth/permissions.js";
+import { navFor, seesAdminData, visibleSources } from "../../auth/permissions.js";
 import { ViewOnlyBadge, ViewOnlyToast } from "../shared/ViewOnly.jsx";
 import LeadFlowToggle from "../dashboard/LeadFlowToggle.jsx";
 import DhruvaDirectionSwitch from "../dashboard/DhruvaDirectionSwitch.jsx";
@@ -57,6 +58,7 @@ const TAB_ICONS = {
   "/vendor-to-koc": Handshake,
   "/dhruva-leads": Star,
   "/koc-to-dhruva": Send,
+  "/already-with-koc": UserCheck,
 };
 
 const STORAGE_KEY = "crm-sidebar-collapsed";
@@ -89,7 +91,7 @@ export default function DashboardLayout({
   const direction = dhruvaDirectionOf(location.pathname, location.search);
   // Vendor logins: only their sources' tabs, and the flows named after their vendor
   const labels = flowLabels(isVendor ? user?.vendor : null);
-  const visibleTabs = tabsFor(flow, direction, { sources: visibleSources(user), labels }).map((t) => ({ ...t, icon: TAB_ICONS[t.path] }));
+  const visibleTabs = tabsFor(flow, direction, { sources: visibleSources(user), labels, adminData: seesAdminData(user) }).map((t) => ({ ...t, icon: TAB_ICONS[t.path] }));
   const showDirection = flow === "dhruva" && FLOW_PAGES.includes(location.pathname);
   // Dashboard: switch ?direction in place (keeping the period); a list: open the other list
   function chooseDirection(value) {

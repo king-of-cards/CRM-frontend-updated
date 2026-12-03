@@ -4,6 +4,7 @@ import Drawer, { Alert, primaryBtn, secondaryBtn } from "../crmLeads/Drawer.jsx"
 import { dhruvaErrors, dhruvaFormErrors, dhruvaFormOf, dhruvaNewLead, KOC_FIELDS, LEAD_FIELDS } from "../../pages/dhruvaUtils.js";
 import { duplicateMessage } from "../shared/duplicates.js";
 import { DhruvaFieldInput } from "./DhruvaFields.jsx";
+import { isAlreadyWithKocError } from "./kocUtils.js";
 
 // Add one Dhruva → KOC lead (POST /dhruva/leads): Dhruva logins the lead fields; admins also the
 // KOC fields. sent_at is set by the CRM.
@@ -33,7 +34,8 @@ export default function DhruvaAddLeadDialog({ onClose, onAdded, isAdmin = false,
     } catch (err) {
       const parsed = dhruvaErrors(err);
       setErrors(parsed.fields);
-      const isDuplicate = err.status === 409 && Boolean(parsed.duplicate) && !allowDuplicate;
+      // 409 already_with_koc (docs section 21): its message as returned; "Save anyway" can't change it
+      const isDuplicate = err.status === 409 && Boolean(parsed.duplicate) && !allowDuplicate && !isAlreadyWithKocError(err);
       // A duplicate's message shows in its own box (with Save anyway), not twice
       setMessage(isDuplicate ? "" : parsed.message || Object.values(parsed.fields).join(" ") || err.message);
       setDuplicate(isDuplicate ? duplicateMessage(err.detail) : false);

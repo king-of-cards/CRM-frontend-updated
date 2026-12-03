@@ -71,9 +71,20 @@ export function mapKocRecheck(sent, checked) {
 export const fieldErrors = (row, field) =>
   (row.errors ?? []).filter((e) => e.field === field).map((e) => e.message);
 
-// The kind of preview row: "duplicate", "invalid" (errors) or "valid". A duplicate wins over field
-// errors (docs section 4: existing > in_file > errors); its errors are still listed, for information.
-export const rowKind = (r) => (r.duplicate ? "duplicate" : (r.errors ?? []).length ? "invalid" : "valid");
+// The kind of preview row: "duplicate", "invalid" (errors), "already" (already with KOC: valid and
+// not a duplicate, but KOC has the phone, so it is never saved; docs section 21) or "valid". A
+// duplicate wins over field errors (docs section 4: existing > in_file > errors); its errors are still
+// listed, for information.
+export const rowKind = (r) =>
+  r.duplicate ? "duplicate" : (r.errors ?? []).length ? "invalid" : r.already_with_koc ? "already" : "valid";
+
+// The bulk save's result line: "3 new saved, 2 already with KOC (not added)"
+export const savedResultText = (added, already) =>
+  `${Number(added ?? 0)} new saved, ${Number(already ?? 0)} already with KOC (not added)`;
+
+// Did a single add answer "already with KOC" (409 { code: "already_with_koc", message })?
+export const isAlreadyWithKocError = (err) =>
+  err?.status === 409 && (err?.detail?.code === "already_with_koc" || err?.code === "already_with_koc");
 
 // Error text from an ApiError for these endpoints, without matching on the text:
 // detail can be a string, or a list of { field, message } (lead rules) or { loc, msg } (FastAPI)

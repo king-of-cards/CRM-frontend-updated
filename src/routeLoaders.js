@@ -18,6 +18,7 @@ export const pageLoaders = {
   vendorToKocLeads: () => import("./components/vendorToKoc/VendorToKocLeads.jsx"),
   dhruvaLeads: () => import("./pages/DhruvaLeads.jsx"),
   kocToDhruvaLeads: () => import("./pages/KocToDhruvaLeads.jsx"),
+  alreadyWithKoc: () => import("./pages/AlreadyWithKoc.jsx"),
 };
 
 // Path → the pages it needs (a lead source tab is the source frame plus its list)
@@ -36,6 +37,7 @@ const ROUTES = {
   "/vendor-to-koc": ["leadSource", "vendorToKocLeads"],
   "/dhruva-leads": ["dhruvaLeads"],
   "/koc-to-dhruva": ["kocToDhruvaLeads"],
+  "/already-with-koc": ["alreadyWithKoc"],
 };
 
 // The pages a link needs ("/users?x=1" → ["users"]); [] for unknown paths

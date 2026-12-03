@@ -14,6 +14,8 @@ export const KOC_TABS = [
 export const VENDOR_TABS = [
   { path: "/dashboard", label: "Dashboard" },
   { path: "/vendor-to-koc", label: "Vendors → KOC" },
+  // Admins and view-only logins only (tabsFor adminData; docs section 21)
+  { path: "/already-with-koc", label: "Already with KOC", adminOnly: true },
 ];
 export const DHRUVA_TABS = [
   { path: "/dashboard", label: "Dashboard" },
@@ -42,7 +44,7 @@ export const FLOW_PAGES = [
 
 export function flowOf(pathname, search = "") {
   if (pathname === "/dhruva-leads" || pathname === "/koc-to-dhruva") return "dhruva";
-  if (pathname === "/vendor-to-koc") return "vendors";
+  if (pathname === "/vendor-to-koc" || pathname === "/already-with-koc") return "vendors";
   if (pathname === "/dashboard") {
     const flow = new URLSearchParams(search).get("flow");
     if (flow === "vendors") return "vendors";
@@ -89,11 +91,13 @@ export function flowLabels(vendor) {
 
 // Tabs for a flow: { path, to, label }. The Dashboard tab keeps the active flow (and the
 // Dhruva direction). sources: the KOC → Vendors sources to show (vendor logins: theirs);
-// labels: flowLabels(…) for the Vendors → KOC tab's name.
-export function tabsFor(flow, direction = DHRUVA_DIRECTION, { sources = null, labels = null } = {}) {
+// labels: flowLabels(…) for the Vendors → KOC tab's name; adminData: admins and view-only logins
+// (seesAdminData), who also get the admin-only tabs (Already with KOC).
+export function tabsFor(flow, direction = DHRUVA_DIRECTION, { sources = null, labels = null, adminData = false } = {}) {
   const tabs =
     flow === "vendors" ? VENDOR_TABS : flow === "dhruva" ? DHRUVA_TABS : KOC_TABS;
   return tabs
+    .filter((t) => !t.adminOnly || adminData)
     .filter((t) => !sources || !TAB_SOURCES[t.path] || sources.includes(TAB_SOURCES[t.path]))
     .map((t) => ({
     ...t,
