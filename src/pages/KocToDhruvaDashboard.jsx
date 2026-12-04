@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import LazyCharts from "../components/dashboard/LazyCharts.jsx";
 import { ChartSkeleton } from "../components/shared/Skeleton.jsx";
 import {
-  AlarmClock, BadgeCheck, CalendarDays, Clock3, Hourglass, IndianRupee, Receipt, Send, Share2, ThumbsUp, Wallet,
+  AlarmClock, BadgeCheck, CalendarDays, Hourglass, IndianRupee, Receipt, Send, Share2, Wallet,
 } from "lucide-react";
 import { getKocToDhruvaDashboard } from "../api/kocToDhruva.js";
 import { Kpi, Panel } from "../components/dashboard/DashboardParts.jsx";
@@ -12,9 +12,11 @@ import FollowUpsCard from "../components/dashboard/FollowUpsCard.jsx";
 import { dayText, dhruvaErrors, rupeesText } from "./dhruvaUtils.js";
 import {
   branchRows, budgetBandRows, budgetQuantityText, dashboardKpiCards, daysSince, entryStatus, funnelRows,
-  monthlyPoints, num, pctText,
+  kocToDhruvaListLink, monthlyPoints, num, pctText,
 } from "./kocToDhruvaUtils.js";
 import { kpiGridCols } from "../components/shared/kpiGrid.js";
+import UpdateCounts from "../components/leads/UpdateCounts.jsx";
+import { updateCountsOf } from "../components/leads/updateCounts.js";
 
 // KOC → Dhruva dashboard (GET /analytics/koc-to-dhruva, docs section 18): the shared period
 // (All time by default), the KPI cards (each opens the filtered list where an exact filter
@@ -22,7 +24,7 @@ import { kpiGridCols } from "../components/shared/kpiGrid.js";
 // By budget band, Stale leads | Latest leads.
 
 const KPI_ICONS = {
-  shared: Share2, pending: Clock3, interested: ThumbsUp, quotes_sent: Send, quoted_amount: Receipt,
+  shared: Share2, quotes_sent: Send, quoted_amount: Receipt,
   converted: BadgeCheck, conversion_amount: IndianRupee, aov: Wallet, follow_ups_due: AlarmClock,
 };
 const kpiGradient = (key, i) =>
@@ -64,6 +66,8 @@ export default function KocToDhruvaDashboard({ period, refreshKey }) {
       <section className={`mt-6 grid gap-3 sm:gap-4 ${kpiGridCols(cards.length)}`} aria-label="KOC → Dhruva key numbers">
         {cards.map((c, i) => <Kpi key={c.key} icon={KPI_ICONS[c.key]} label={c.label} value={c.value} to={c.to} gradient={kpiGradient(c.key, i)} loading={kpiLoading} />)}
       </section>
+      {/* The 8 Update counts of the shared leads, adding up to Leads shared; each opens the list */}
+      <UpdateCounts className="mt-3" counts={updateCountsOf(data?.kpis, data?.kpis ? (data.kpis.shared ?? data.kpis.total) : undefined)} loading={kpiLoading} actionFor={(key) => ({ to: kocToDhruvaListLink({ update_status: [key] }, period) })} />
       <div className="mt-6"><FollowUpsCard flow="koc_to_dhruva" /></div>
       <section className="mt-6 grid gap-4 xl:grid-cols-2">
         <Panel title="Monthly" subtitle="Leads shared and converted, by the month they were received">

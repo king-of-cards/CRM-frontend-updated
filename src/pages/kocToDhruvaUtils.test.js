@@ -59,9 +59,9 @@ describe("KOC → Dhruva KPI cards", () => {
   const by = Object.fromEntries(cards.map((c) => [c.key, c]));
   const dates = "date_from=2026-11-01&date_to=2026-11-21";
 
-  test("the nine cards, in order (no Potential value)", () => {
+  test("the seven cards, in order (no Potential value; the 8 Update counts are the strip below)", () => {
     expect(cards.map((c) => c.label)).toEqual([
-      "Leads shared", "Pending", "Interested", "Quotes sent", "Quoted amount",
+      "Leads shared", "Quotes sent", "Quoted amount",
       "Converted", "Conversion amount", "AOV", "Follow-ups due",
     ]);
     expect(by.shared.value).toBe("120");
@@ -73,8 +73,6 @@ describe("KOC → Dhruva KPI cards", () => {
   });
   test("each opens the list with its exact filter and the period", () => {
     expect(by.shared.to).toBe(`/koc-to-dhruva?${dates}`);
-    expect(by.pending.to).toBe(`/koc-to-dhruva?update_status=pending&${dates}`);
-    expect(by.interested.to).toBe(`/koc-to-dhruva?update_status=interested&${dates}`);
     expect(by.quotes_sent.to).toBe(`/koc-to-dhruva?quote=has&${dates}`);
     expect(by.quoted_amount.to).toBe(`/koc-to-dhruva?quote=has&${dates}`);
     expect(by.converted.to).toBe(`/koc-to-dhruva?update_status=converted&${dates}`);

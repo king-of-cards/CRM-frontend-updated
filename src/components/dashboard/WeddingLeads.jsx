@@ -22,17 +22,13 @@ import CrmRowBadge from "../crmLeads/CrmRowBadge.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
 import { describeWedding, suggestionsFrom, suggestQuery } from "../leads/searchMatch.js";
+import { WEDDING_SORTS } from "../leads/listSorts.js";
 
 // Wedding & event photography leads from the Wedding Google Sheet.
 
 const SOURCE = "wedding";
 
-const SORTS = [
-  { value: "submitted_at:desc", label: "Newest first" },
-  { value: "event_date:asc", label: "Event date (soonest)" },
-  { value: "budget_amount:desc", label: "Budget (highest)" },
-  { value: "name:asc", label: "Name A–Z" },
-];
+const SORTS = WEDDING_SORTS;
 
 const OCCASION_STYLES = {
   wedding: "bg-rose-50 text-rose-700 ring-rose-200",

@@ -7,6 +7,7 @@
 // shows "—" and isn't a link.
 
 import { AOV_FILTERS } from "./aov.js";
+import { UPDATE_KEYS } from "../components/leads/updateCounts.js";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 
@@ -87,8 +88,9 @@ const SOURCE_LABELS = { spin: "Spin leads", whatsapp: "International", wedding: 
 
 // The list filter and the count behind each chooser KPI. "aov": exactly the leads AOV averages
 // (converted, with a conversion amount).
+// Each of the 8 Update counts (pending, interested, … not_converted): update_status=<key>.
 const KPI_KINDS = {
-  pending: { filter: { update_status: "pending" }, count: (o) => o.pending ?? 0 },
+  ...Object.fromEntries(UPDATE_KEYS.map((key) => [key, { filter: { update_status: key }, count: (o) => o[key] ?? 0 }])),
   quotes: { filter: { quote: "has" }, count: (o) => o.quotes_count ?? o.quoted_count },
   hot: { filter: { hot: "yes" }, count: (o) => o.hot_count ?? 0 },
   aov: { filter: AOV_FILTERS, count: (o) => o.conversion_amount_count ?? 0 },
@@ -116,11 +118,9 @@ export function singleSourceKpiLinks(source, period) {
   const link = (filter) => outcomeLink(path, filter, period);
   return {
     total: link({}),
-    pending: link({ update_status: "pending" }),
-    interested: link({ update_status: "interested" }),
-    not_interested: link({ update_status: "not_interested" }),
+    // The 8 Update counts: pending, interested, will_call_back, … not_converted
+    ...Object.fromEntries(UPDATE_KEYS.map((key) => [key, link({ update_status: key })])),
     quoted: link({ quote: "has" }),
-    converted: link({ update_status: "converted" }),
     conversion: link({ conversion: "has" }),
     aov: link(AOV_FILTERS),
     quotes: link({ quote: "has" }),

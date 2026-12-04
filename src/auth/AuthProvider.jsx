@@ -3,13 +3,23 @@ import * as authApi from "../api/auth.js";
 import { setSessionExpiredHandler } from "../api/client.js";
 import { AuthContext } from "./context.js";
 import { canEdit, isViewer, seesAdminData } from "./permissions.js";
-import { endSession, savedUser, saveUser } from "./session.js";
+import { endSession, refusedRefreshMessage, savedUser, saveUser, setSessionNotice } from "./session.js";
 
 // Holds the logged-in user for the whole app.
 //
 // Fast start: the user from the last visit in this tab is shown straight away
 // (from sessionStorage), so pages render immediately while the session is checked
-// in the background. If the session turns out to be gone, the user is logged out.
+// in the background. Only a refresh the backend refuses ends it (401 signed out; 403 e.g. this
+// site's address isn't in CORS_ORIGINS, with a message on the login page). A backend that is briefly
+// unreachable (5xx, restarting, no network) keeps the saved user; the next request tries again.
+
+// After a refresh the backend refused: the message for the login page (403), then sign out
+function noteRefused(outcome) {
+  if (outcome?.status === "forbidden") {
+    const origin = typeof window !== "undefined" ? window.location?.origin : "";
+    setSessionNotice(refusedRefreshMessage(outcome, origin));
+  }
+}
 
 export default function AuthProvider({ children }) {
   const [user, setUserState] = useState(savedUser);
@@ -23,12 +33,18 @@ export default function AuthProvider({ children }) {
 
   useEffect(() => {
     let cancelled = false;
-    setSessionExpiredHandler(() => setUser(null));
+    setSessionExpiredHandler((outcome) => {
+      noteRefused(outcome);
+      setUser(null);
+    });
 
     (async () => {
-      const token = await authApi.restoreSession();
+      const outcome = await authApi.restoreSession();
       if (cancelled) return;
-      if (!token) {
+      if (outcome.status === "unavailable") {
+        // The backend is briefly unreachable: stay signed in as the saved user (none: the login page)
+      } else if (outcome.status !== "ok") {
+        noteRefused(outcome);
         setUser(null);
       } else {
         try {
@@ -48,6 +64,7 @@ export default function AuthProvider({ children }) {
 
   const login = useCallback(
     async (email, password) => {
+      setSessionNotice(null);
       await authApi.login(email, password);
       const me = await authApi.getMe();
       setUser(me);

@@ -156,7 +156,8 @@ function App() {
         <Route
           path="/whatsapp-settings"
           element={
-            <RequireAuth role="admin">
+            // Admins change it; view-only logins read it (docs sections 20 and 25)
+            <RequireAuth role={["admin", "viewer"]}>
               <WhatsAppSettings />
             </RequireAuth>
           }

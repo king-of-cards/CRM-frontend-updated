@@ -142,8 +142,6 @@ export function dashboardKpiCards(kpis, period) {
   const shared = k.shared ?? k.total;
   return [
     { key: "shared", label: "Leads shared", value: num(shared), to: link({}) },
-    { key: "pending", label: "Pending", value: num(k.pending), to: link({ update_status: [PENDING] }) },
-    { key: "interested", label: "Interested", value: num(k.interested), to: link({ update_status: ["interested"] }) },
     { key: "quotes_sent", label: "Quotes sent", value: num(k.quotes_count), to: link({ quote: "has" }) },
     { key: "quoted_amount", label: "Quoted amount", value: k.quoted_count ? shortRupees(k.quoted_total ?? 0) : "—", to: link({ quote: "has" }) },
     {

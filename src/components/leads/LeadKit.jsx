@@ -21,6 +21,7 @@ import { toggleHotOptimistically } from "./hotLeadToggle.js";
 import AlsoInBadges from "./AlsoInBadges.jsx";
 import { formatDateTime, formatDay } from "../shared/dates.js";
 import { kpiGridCols } from "../shared/kpiGrid.js";
+import UpdateCounts from "./UpdateCounts.jsx";
 
 // One design for every lead section (Spin, International, Wedding, Wedding planner):
 // the section frame, stat chips, toolbar, the table with contact buttons + CRM columns,
@@ -232,6 +233,9 @@ export function SectionShell({
   footer,
 }) {
   const t = THEMES[theme];
+  // stats: the cards, and the 8 Update counts ({ kind: "updates" }, from kpiCards) as a strip below them
+  const cards = (stats ?? []).filter((s) => s.kind !== "updates");
+  const updates = (stats ?? []).find((s) => s.kind === "updates");
   return (
     <section className="mt-6 overflow-hidden rounded-3xl bg-white ring-1 ring-gray-100 shadow-lg shadow-gray-200/50">
       {/* Coloured strip */}
@@ -270,13 +274,13 @@ export function SectionShell({
         </p>
       )}
 
-      {stats?.length > 0 && (
+      {cards.length > 0 && (
         <div
-          className={`mt-4 grid gap-3 px-4 sm:mt-5 sm:px-6 ${kpiGridCols(stats.length)}`}
+          className={`mt-4 grid gap-3 px-4 sm:mt-5 sm:px-6 ${kpiGridCols(cards.length)}`}
           aria-label="Key numbers"
         >
           {/* Phones: two per row, every number visible (as on the Dashboard) */}
-          {stats.map((s) => {
+          {cards.map((s) => {
             const tone =
               {
                 rose: "bg-rose-50 text-rose-700 ring-rose-100",
@@ -312,6 +316,17 @@ export function SectionShell({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {updates && (
+        <div className="mt-3 px-4 sm:px-6">
+          <UpdateCounts
+            counts={updates.counts}
+            actionFor={(key) =>
+              updates.filter ? { onClick: () => updates.filter.pick(key), active: updates.filter.activeKey === key } : {}
+            }
+          />
         </div>
       )}
 

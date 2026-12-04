@@ -1,4 +1,7 @@
-// The KPI cards on every list page (Total, Pending, then the six) (docs/API_REFERENCE.md, "KPIs: the same six everywhere"),
+import { updateCountFilter, updateCountsOf } from "./updateCounts.js";
+
+// The KPI cards on every list page: Total leads, the 8 Update counts (one compact strip, adding up to
+// Total) and the amounts (docs/API_REFERENCE.md, "KPIs: the same everywhere, adding up to total"),
 // from the list's stats.kpis, so they follow the current filters. Pure, no React.
 // "—" when a value is zero or missing.
 
@@ -15,39 +18,19 @@ export function shortRupees(amount) {
 
 const n = (v) => (v ? count(v) : "—");
 
-const PENDING = "pending";
+// The list's Update filter for the counts (see updateCountFilter); kept under its old name
+export const pendingCardFilter = updateCountFilter;
 
-// The list's Pending filter (update_status=pending) for the Pending card: { active, onClick }.
-// Clicking shows only the pending leads (other filters kept); clicking again removes it.
-export function pendingCardFilter(filters, update) {
-  if (!update) return null;
-  const statuses = filters?.update_status ?? [];
-  const active = statuses.length === 1 && statuses[0] === PENDING;
-  return { active, onClick: () => update({ update_status: active ? [] : [PENDING] }) };
-}
-
-// -> [{ label, value, tone?, onClick?, active? }] for SectionShell's stats.
-// pending: pendingCardFilter(...) makes the Pending card a button that filters the list.
-export function kpiCards(kpis, pending = null) {
+// -> [{ label, value, tone?, onClick?, active? } | { kind: "updates", counts, filter }] for
+// SectionShell's stats. filter: updateCountFilter(...) makes each count filter the list.
+export function kpiCards(kpis, filter = null) {
   const k = kpis ?? {};
   return [
     { label: "Total leads", value: n(k.total) },
-    {
-      label: "Pending",
-      value: n(k.pending),
-      tone: k.pending ? "amber" : undefined,
-      ...(pending ? { onClick: pending.onClick, active: pending.active } : {}),
-    },
-    { label: "Interested", value: n(k.interested), tone: k.interested ? "emerald" : undefined },
-    { label: "Not interested", value: n(k.not_interested), tone: k.not_interested ? "rose" : undefined },
+    { kind: "updates", label: "Updates", counts: updateCountsOf(kpis), filter },
     {
       label: "Quoted amount",
       value: k.quoted_count ? shortRupees(k.quoted_total ?? 0) : "—",
-    },
-    {
-      label: "Converted",
-      value: n(k.converted),
-      tone: k.converted ? "emerald" : undefined,
     },
     {
       label: "Conversion amount",

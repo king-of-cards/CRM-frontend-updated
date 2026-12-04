@@ -1,75 +1,103 @@
 import { describe, expect, test } from "bun:test";
+import { renderToString } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { kpiCards, pendingCardFilter } from "./kpiCards.js";
+import { checkText, UPDATE_KEYS, updateCountFilter, updateCountsOf } from "./updateCounts.js";
+import UpdateCounts from "./UpdateCounts.jsx";
 
-const values = (k) => kpiCards(k).map((c) => [c.label, c.value]);
+// The list pages' numbers: Total leads, the 8 Update counts (adding up to Total) and the amounts
+// (docs/API_REFERENCE.md, "KPIs: the same everywhere, adding up to total")
+
+const KPIS = {
+  total: 120, pending: 60, interested: 14, will_call_back: 10, not_interested: 9,
+  purchased_elsewhere: 12, purchased_with_us: 5, converted: 6, not_converted: 4,
+  quoted_count: 11, quoted_total: 1650000, converted_pct: 5.0, conversion_count: 5, conversion_total: 720000,
+};
+const cardValues = (k) => kpiCards(k).filter((c) => c.kind !== "updates").map((c) => [c.label, c.value]);
 
 describe("KPI cards (stats.kpis)", () => {
-  test("Total, Pending and the six cards, in order, with their formats", () => {
-    expect(
-      values({
-        total: 120,
-        pending: 80,
-        interested: 14,
-        not_interested: 9,
-        quoted_count: 11,
-        quoted_total: 1650000,
-        converted: 6,
-        converted_pct: 5.0,
-        conversion_count: 5,
-        conversion_total: 720000,
-      }),
-    ).toEqual([
+  test("Total leads, the Update counts, then the amount cards", () => {
+    const cards = kpiCards(KPIS);
+    expect(cards.map((c) => c.label)).toEqual(["Total leads", "Updates", "Quoted amount", "Conversion amount"]);
+    expect(cardValues(KPIS)).toEqual([
       ["Total leads", "120"],
-      ["Pending", "80"],
-      ["Interested", "14"],
-      ["Not interested", "9"],
       ["Quoted amount", "₹16.5 L"],
-      ["Converted", "6"],
       ["Conversion amount", "₹7.2 L"],
+    ]);
+    expect(cards[1].counts.items.map((i) => [i.label, i.count])).toEqual([
+      ["Pending", 60], ["Interested", 14], ["Will call back", 10], ["Not interested", 9],
+      ["Already purchased elsewhere", 12], ["Already purchased with us", 5], ["Converted", 6], ["Not converted", 4],
     ]);
   });
   test("— for zero or missing values (and while loading)", () => {
-    const zero = { total: 0, pending: 0, interested: 0, not_interested: 0, quoted_count: 0, quoted_total: 0, converted: 0, converted_pct: null, conversion_count: 0, conversion_total: 0 };
-    expect(kpiCards(zero).map((c) => c.value)).toEqual(["—", "—", "—", "—", "—", "—", "—"]);
-    expect(kpiCards(undefined).map((c) => c.value)).toEqual(["—", "—", "—", "—", "—", "—", "—"]);
-  });
-  test("one quote; % hidden when null", () => {
-    expect(values({ total: 3, quoted_count: 1, quoted_total: 45000, converted: 1, converted_pct: null })).toEqual([
-      ["Total leads", "3"],
-      ["Pending", "—"],
-      ["Interested", "—"],
-      ["Not interested", "—"],
-      ["Quoted amount", "₹45,000"],
-      ["Converted", "1"],
-      ["Conversion amount", "—"],
-    ]);
+    expect(cardValues({ total: 0, quoted_count: 0, conversion_count: 0 }).map(([, v]) => v)).toEqual(["—", "—", "—"]);
+    expect(cardValues(undefined).map(([, v]) => v)).toEqual(["—", "—", "—"]);
+    expect(kpiCards(undefined)[1].counts.check).toBeNull();
   });
   test("cards contain no subtitle field", () => {
     expect(kpiCards({}).every((card) => !Object.hasOwn(card, "subtitle"))).toBe(true);
   });
 });
 
-describe("Pending card filters the list", () => {
-  const pendingCard = (filters, update) => kpiCards({ pending: 4 }, pendingCardFilter(filters, update))[1];
+describe("the 8 Update counts add up to Total", () => {
+  test("they add up: = Total ✓", () => {
+    const c = updateCountsOf(KPIS);
+    expect(UPDATE_KEYS).toHaveLength(8);
+    expect(c).toMatchObject({ total: 120, sum: 120, check: "ok" });
+    expect(checkText(c).short).toBe("= Total ✓");
+  });
+  test("they don't: a warning with both numbers", () => {
+    const c = updateCountsOf({ ...KPIS, not_converted: 2 });
+    expect(c).toMatchObject({ total: 120, sum: 118, check: "mismatch" });
+    expect(checkText(c).short).toBe("≠ Total: 118 of 120");
+    // A count the answer leaves out counts as missing, so it doesn't add up either
+    const { will_call_back: _, ...older } = KPIS;
+    expect(updateCountsOf(older).check).toBe("mismatch");
+  });
+  test("by_status blocks use received; a total can be given", () => {
+    expect(updateCountsOf({ ...KPIS, total: undefined, received: 120 }).check).toBe("ok");
+    expect(updateCountsOf(KPIS, 121).check).toBe("mismatch");
+    expect(checkText(updateCountsOf(null))).toBeNull();
+  });
+});
 
-  test("without a filter it is a plain card; only Pending is clickable", () => {
-    expect(pendingCard({}, null).onClick).toBeUndefined();
-    const cards = kpiCards({}, pendingCardFilter({}, () => {}));
-    expect(cards.filter((c) => c.onClick).map((c) => c.label)).toEqual(["Pending"]);
+describe("each count filters the list", () => {
+  const card = (filters, update) => kpiCards(KPIS, pendingCardFilter(filters, update))[1];
+  test("without update: no filter", () => {
+    expect(card({}, null).filter).toBeNull();
   });
-  test("click sets update_status=pending (other filters are kept by update)", () => {
+  test("click sets update_status=<that key> (other filters are kept by update)", () => {
     const calls = [];
-    const card = pendingCard({ update_status: ["interested"], city: "Pune" }, (u) => calls.push(u));
-    expect(card.active).toBe(false);
-    card.onClick();
-    expect(calls).toEqual([{ update_status: ["pending"] }]);
+    const { filter } = card({ update_status: ["interested"], city: "Pune" }, (u) => calls.push(u));
+    expect(filter.activeKey).toBe("interested");
+    filter.pick("will_call_back");
+    filter.pick("interested");
+    expect(calls).toEqual([{ update_status: ["will_call_back"] }, { update_status: [] }]);
   });
-  test("active when the list shows only pending leads; clicking again removes it", () => {
-    const calls = [];
-    const card = pendingCard({ update_status: ["pending"] }, (u) => calls.push(u));
-    expect(card.active).toBe(true);
-    expect(card.tone).toBe("amber");
-    card.onClick();
-    expect(calls).toEqual([{ update_status: [] }]);
+  test("several Updates chosen: none is active", () => {
+    expect(updateCountFilter({ update_status: ["pending", "converted"] }, () => {}).activeKey).toBeNull();
+  });
+});
+
+describe("the strip", () => {
+  const html = (props) => renderToString(<MemoryRouter><UpdateCounts {...props} /></MemoryRouter>);
+  test("8 counts, each a button on a list (the active one pressed), and the check", () => {
+    const out = html({ counts: updateCountsOf(KPIS), actionFor: (key) => ({ onClick: () => {}, active: key === "pending" }) });
+    expect(out.match(/<button/g)).toHaveLength(8);
+    expect(out.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(out).toContain("Already purchased elsewhere");
+    expect(out).toContain("= Total ✓");
+  });
+  test("links on a dashboard; a warning when they don't add up", () => {
+    const out = html({ counts: updateCountsOf({ ...KPIS, pending: 59 }), actionFor: (key) => ({ to: `/x?update_status=${key}` }) });
+    expect(out.match(/<a /g)).toHaveLength(8);
+    expect(out).toContain('href="/x?update_status=not_converted"');
+    expect(out).toContain("≠ Total: 119 of 120");
+    expect(out).toContain('role="alert"');
+  });
+  test("loading: dashes, no check", () => {
+    const out = html({ counts: updateCountsOf(null), loading: true });
+    expect(out).not.toContain("Total ✓");
+    expect(out).toContain("—");
   });
 });

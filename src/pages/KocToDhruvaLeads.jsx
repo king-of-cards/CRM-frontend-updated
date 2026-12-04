@@ -33,24 +33,15 @@ const BulkUploadDialog = lazy(() => import("../components/crmLeads/BulkUploadDia
 import { dateTimeText, dayText, dhruvaErrors } from "./dhruvaUtils.js";
 import { budgetText, quantityText, spinField } from "./kocToDhruvaUtils.js";
 import { SkeletonRows } from "../components/shared/Skeleton.jsx";
+import { KOC_TO_DHRUVA_SORTS, sortParams } from "../components/leads/listSorts.js";
 
 // KOC → Dhruva (docs/API_REFERENCE.md section 18): the spin leads shared with Dhruva by rule
 // (budget per card ≥ ₹70 or quantity ≥ 1000). Admins and Dhruva logins edit this section's CRM
 // details inline and in the panel; view-only logins read them; vendors never get here
 // (App.jsx / permissions.js). No Add lead or Bulk upload: rows come only from the rule.
 
-// "" = the API's default order (newest first)
-const SORTS = [
-  { value: "", label: "Newest first" },
-  { value: "received:asc", label: "Oldest first" },
-  { value: "event_date:asc", label: "Event date (soonest)" },
-  { value: "quantity_required:desc", label: "Quantity (largest)" },
-];
-const sortQuery = (value) => {
-  if (!value) return {};
-  const [sort, order] = value.split(":");
-  return { sort, order };
-};
+const SORTS = KOC_TO_DHRUVA_SORTS;
+const sortQuery = sortParams;
 const th = "whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500";
 
 // A date or text cell that saves on change / blur (view only: plain text). Rendered with a key
@@ -95,7 +86,7 @@ export default function KocToDhruvaLeads() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const { filters, query, queryKey, update, clear, apply, clearFilters, count, pageSize, setPageSize } = useLeadFilters(KOC_TO_DHRUVA);
-  const sortValue = SORTS.some((s) => s.value === filters.sort) ? filters.sort : "";
+  const sortValue = SORTS.some((s) => s.value === filters.sort) ? filters.sort : SORTS[0].value;
   const listParams = useCallback(
     (p) => ({ page: p, page_size: pageSize, ...query, ...sortQuery(sortValue) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps

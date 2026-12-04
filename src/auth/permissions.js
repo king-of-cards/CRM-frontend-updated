@@ -79,10 +79,8 @@ export function navFor(user) {
     // Team: admins manage it; view-only logins read its Vendors section and lead rules
     team: role === "admin" || role === "viewer",
     settings: role === "admin" || role === "vendor",
-    // WhatsApp settings (alert recipients): admins only
-    whatsapp: role === "admin",
-     // WhatsApp settings (alert recipients): admins only
-    whatsapp: role === "admin", 
+    // WhatsApp settings: admins change it, view-only logins read it; vendor and Dhruva logins never
+    whatsapp: role === "admin" || role === "viewer",
     // Notifications: admins and linked vendors (viewers' inbox is always empty; Dhruva: 403)
     bell: role === "admin" || linkedVendor,
     // The Lead flow toggle (all three flows): admins, viewers and linked vendors

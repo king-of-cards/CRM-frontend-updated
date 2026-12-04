@@ -212,7 +212,8 @@ export default function RecentLeads({ source = "spin" }) {
     if (f.eventDate)
       list.push({ value: `${f.eventDate}:asc`, label: "Event date (soonest)" });
     if (f.name) list.push({ value: `${f.name}:asc`, label: "Name A–Z" });
-    return list.length ? list : [{ value: "none:asc", label: "Default" }];
+    // No created column found: no sort, which the API answers newest first (docs section 24)
+    return list.length ? list : [{ value: "none:asc", label: "Newest first" }];
   }, [createdCol, f]);
 
   // Any filter or sort change goes back to page 1

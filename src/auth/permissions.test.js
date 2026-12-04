@@ -95,7 +95,7 @@ describe("redirectFor (route guard)", () => {
 
 describe("navFor (role-based visibility)", () => {
   test("viewer: Team (read-only), flow toggle and View only badge; no Settings or bell", () => {
-    expect(navFor(viewer)).toEqual({ team: true, settings: false, whatsapp: false, bell: false, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: true });
+    expect(navFor(viewer)).toEqual({ team: true, settings: false, whatsapp: true, bell: false, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: true });
   });
   test("admin: everything except the badge", () => {
     expect(navFor(admin)).toEqual({ team: true, settings: true, whatsapp: true, bell: true, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: false });

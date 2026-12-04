@@ -1,4 +1,4 @@
-import { apiRequest, refreshAccessToken, setAccessToken } from "./client.js";
+import { apiRequest, refreshSession, setAccessToken } from "./client.js";
 
 // POST /api/v1/auth/login
 // The backend uses the OAuth2 form, which names the email field "username".
@@ -27,7 +27,7 @@ export function getMe() {
 }
 
 // POST /api/v1/auth/refresh: after a page reload, get a new access token from the cookie.
-// Returns the token, or null if there's no valid session.
+// Returns { status: "ok" | "signed_out" (401) | "forbidden" (403) | "unavailable", token, detail }.
 export function restoreSession() {
-  return refreshAccessToken();
+  return refreshSession();
 }

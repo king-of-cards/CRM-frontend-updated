@@ -5,10 +5,7 @@ import { Link, useLocation, useSearchParams } from "react-router";
 import LazyCharts, { loadCharts } from "../components/dashboard/LazyCharts.jsx";
 import { ChartSkeleton, DashboardSkeleton } from "../components/shared/Skeleton.jsx";
 import {
-  BadgeCheck,
   Calculator,
-  ThumbsDown,
-  ThumbsUp,
   Wallet,
   ArrowDownRight,
   ArrowUpRight,
@@ -26,7 +23,6 @@ import {
   Target,
   TrendingUp,
   Coins,
-  Clock,
 } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout.jsx";
 import WelcomeIntro from "../components/layout/WelcomeIntro.jsx";
@@ -44,6 +40,8 @@ import { outcomeCells, outcomeLink, singleSourceKpiLinks, sourceKpiDestinations,
 import { visibleSources } from "../auth/permissions.js";
 import { aovOf } from "./aov.js";
 import VendorToKocDashboard from "./VendorToKocDashboard.jsx";
+import UpdateCounts from "../components/leads/UpdateCounts.jsx";
+import { UPDATE_COUNTS, updateCountsOf } from "../components/leads/updateCounts.js";
 const DhruvaLeadsDashboard = lazy(() => import("./DhruvaLeadsDashboard.jsx"));
 const KocToDhruvaDashboard = lazy(() => import("./KocToDhruvaDashboard.jsx"));
 // The charts' code starts downloading with the page (in parallel with its data), not after it
@@ -408,7 +406,6 @@ export default function Dashboard() {
   const label = periodText(period);
   const quoteChoices = sourceKpiDestinations(o?.outcomes, "quotes", period, shownKeys);
   const hotChoices = sourceKpiDestinations(o?.outcomes, "hot", period, shownKeys);
-  const pendingChoices = sourceKpiDestinations(o?.outcomes, "pending", period, shownKeys);
   const kpiAov = aovOf(o?.kpis);
   const aovChoices = sourceKpiDestinations(o?.outcomes, "aov", period, shownKeys);
   const chooserAction = (title, choices, direct) => direct
@@ -492,46 +489,12 @@ export default function Dashboard() {
                 gradient="from-brand-600 to-brand-800"
                 loading={kpiLoading}
               />
-              {/* Pending: no Update yet (kpis.pending); opens the pending list (several sources: choose one) */}
-              <Kpi
-                icon={Clock}
-                label="Pending"
-                value={fmt(o?.kpis?.pending)}
-                {...chooserAction("Pending", pendingChoices, single?.pending)}
-                gradient="from-amber-400 to-amber-600"
-                loading={kpiLoading}
-              />
-              {/* The six KPIs (kpis, docs section 9): every source's leads of the period */}
-              <Kpi
-                icon={ThumbsUp}
-                label="Interested"
-                to={single?.interested}
-                value={fmt(o?.kpis?.interested)}
-                gradient="from-emerald-500 to-emerald-700"
-                loading={kpiLoading}
-              />
-              <Kpi
-                icon={ThumbsDown}
-                label="Not interested"
-                to={single?.not_interested}
-                value={fmt(o?.kpis?.not_interested)}
-                gradient="from-rose-500 to-rose-700"
-                loading={kpiLoading}
-              />
               <Kpi
                 icon={IndianRupee}
                 label="Quoted amount"
                 to={single?.quoted}
                 value={o?.kpis?.quoted_count ? short(o.kpis.quoted_total) : "—"}
                 gradient="from-violet-500 to-violet-700"
-                loading={kpiLoading}
-              />
-              <Kpi
-                icon={BadgeCheck}
-                label="Converted"
-                to={single?.converted}
-                value={fmt(o?.kpis?.converted)}
-                gradient="from-emerald-500 to-brand-700"
                 loading={kpiLoading}
               />
               <Kpi
@@ -577,6 +540,18 @@ export default function Dashboard() {
                 loading={kpiLoading}
               />}
             </section>
+
+            {/* The 8 Update counts (kpis), adding up to Total leads; each opens that list filtered
+                (several sources: choose one, as for Pending) */}
+            <UpdateCounts
+              className="mt-3"
+              counts={updateCountsOf(o?.kpis)}
+              loading={kpiLoading}
+              actionFor={(key) => {
+                const label = UPDATE_COUNTS.find((u) => u.key === key)?.label ?? key;
+                return chooserAction(label, sourceKpiDestinations(o?.outcomes, key, period, shownKeys), single?.[key]);
+              }}
+            />
 
             <div className="mt-6">
               <FollowUpsCard flow="" />

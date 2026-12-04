@@ -24,59 +24,46 @@ export function statusRows(byStatus) {
   ];
 }
 
-// KPI cards link to matching Dhruva lead filters and preserve the received-date period.
+// KPI cards link to matching Dhruva lead filters and preserve the received-date period. The 8
+// Update counts are a strip below the cards (UpdateCounts), so they aren't cards here.
 export function dashboardKpiCards(kpis, period) {
   const k = kpis ?? {};
   const link = (filters) => dhruvaListLink(filters, period);
   return [
-    { label: "Total leads", value: num(k.total), to: link({}) },
+    { key: "total", label: "Total leads", value: num(k.total), to: link({}) },
     {
-      label: "Pending",
-      value: num(k.pending),
-      to: link({ update_status: [PENDING] }),
-    },
-    {
-      label: "Interested",
-      value: num(k.interested),
-      to: link({ update_status: ["interested"] }),
-    },
-    {
-      label: "Not interested",
-      value: num(k.not_interested),
-      to: link({ update_status: ["not_interested"] }),
-    },
-    {
+      key: "quoted_amount",
       label: "Quoted amount",
       value: k.quoted_count ? shortRupees(k.quoted_total) : "—",
       to: link({ quote: "has" }),
     },
     {
+      key: "quotes_sent",
       label: "Quotes sent",
       value: num(k.quotes_count),
       to: link({ quote: "has" }),
     },
     {
-      label: "Converted",
-      value: num(k.converted),
-      to: link({ update_status: ["converted"] }),
-    },
-    {
+      key: "conversion_amount",
       label: "Conversion amount",
       value: k.conversion_count ? shortRupees(k.conversion_total) : "—",
       to: link({ update_status: ["converted"] }),
     },
     {
+      key: "upcoming",
       label: "Upcoming events (30 days)",
       value: num(k.upcoming_30_days),
       to: link({ upcoming_days: "30" }),
     },
     {
+      key: "hot",
       label: "Hot leads",
       value: num(k.hot_count),
       to: link({ hot: "yes" }),
     },
     {
       // Average of the converted leads with an amount; the link opens exactly those leads
+      key: "aov",
       label: "AOV",
       value: aovText(k),
       to: link(AOV_FILTERS),

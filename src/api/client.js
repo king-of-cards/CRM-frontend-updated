@@ -7,6 +7,8 @@
 // - The access token is kept in memory only (this variable), never in localStorage.
 // - When a request gets 401 (token expired or page reloaded), we call /auth/refresh
 //   once, which uses the cookie to get a new access token, then retry the request.
+// - Only a 401 from /auth/refresh means signed out (403: this site may not renew sessions;
+//   5xx / no network: still signed in, tried again). See refreshSession.
 
 import { VIEW_ONLY_EVENT, isViewOnlyError } from "../auth/permissions.js";
 
@@ -28,7 +30,8 @@ export function getAccessToken() {
   return accessToken;
 }
 
-// Called when the session can't be renewed (refresh cookie missing or expired)
+// Called with the refresh outcome when the session has ended (401) or can't be renewed from this
+// site (403); never for a server that is briefly unreachable
 export function setSessionExpiredHandler(handler) {
   onSessionExpired = handler;
 }
@@ -89,28 +92,87 @@ async function readBody(res) {
 
 // Get a new access token using the refresh cookie. Parallel callers share one request,
 // because the backend rotates the refresh token on every use.
-export function refreshAccessToken() {
+//
+// refreshSession() -> { status, token, httpStatus, detail }:
+//   "ok"          a new access token
+//   "signed_out"  401: no cookie, or it is expired, revoked or reused. The only "you are signed out".
+//   "forbidden"   403 (e.g. "Origin not allowed": this site's address is not in the backend's
+//                 CORS_ORIGINS). The session can't be renewed from here, so it ends too, with a message.
+//   "unavailable" 5xx, a proxy error or no network (the backend restarting, say): the user stays
+//                 signed in; it was tried a few times, and the next request tries again.
+let retryDelaysMs = [400, 1200, 2500];
+
+// Tests: no waiting between tries
+export function setRefreshRetryDelays(delays) {
+  retryDelaysMs = delays;
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function refreshOnce() {
+  let res;
+  try {
+    res = await fetch(buildUrl("/auth/refresh"), { method: "POST", credentials: "include" });
+  } catch {
+    return { status: "unavailable", token: null, httpStatus: 0, detail: null };
+  }
+  if (res.ok) {
+    try {
+      const data = await res.json();
+      if (data?.access_token) return { status: "ok", token: data.access_token, httpStatus: res.status, detail: null };
+    } catch {
+      // an answer that isn't the token (a proxy page, say): try again
+    }
+    return { status: "unavailable", token: null, httpStatus: res.status, detail: null };
+  }
+  let body = null;
+  try {
+    body = await readBody(res);
+  } catch {
+    // no readable body
+  }
+  const detail = body && typeof body === "object" ? body.detail : body;
+  if (res.status === 401) return { status: "signed_out", token: null, httpStatus: 401, detail };
+  if (res.status === 403) return { status: "forbidden", token: null, httpStatus: 403, detail };
+  return { status: "unavailable", token: null, httpStatus: res.status, detail };
+}
+
+let lastRefresh = null;
+
+// The last refresh's outcome (null before any)
+export function lastRefreshOutcome() {
+  return lastRefresh;
+}
+
+export function refreshSession() {
   if (!refreshPromise) {
-    refreshPromise = fetch(buildUrl("/auth/refresh"), { method: "POST", credentials: "include" })
-      .then(async (res) => {
-        if (!res.ok) {
-          accessToken = null;
-          return null;
-        }
-        const data = await res.json();
-        accessToken = data.access_token;
-        return accessToken;
-      })
-      .catch(() => {
-        accessToken = null;
-        return null;
-      })
-      .finally(() => {
-        refreshPromise = null;
-      });
+    refreshPromise = (async () => {
+      let outcome = await refreshOnce();
+      for (const delay of retryDelaysMs) {
+        if (outcome.status !== "unavailable") break;
+        await wait(delay);
+        outcome = await refreshOnce();
+      }
+      // Signed out or refused: forget the token. Unavailable: keep whatever we had.
+      if (outcome.status === "ok") accessToken = outcome.token;
+      else if (outcome.status !== "unavailable") accessToken = null;
+      lastRefresh = outcome;
+      return outcome;
+    })().finally(() => {
+      refreshPromise = null;
+    });
   }
   return refreshPromise;
 }
+
+// The new access token, or null (see refreshSession for why)
+export async function refreshAccessToken() {
+  const outcome = await refreshSession();
+  return outcome.status === "ok" ? outcome.token : null;
+}
+
+// Did this refresh end the session (as opposed to the server being briefly unreachable)?
+export const sessionEnded = (outcome) => outcome?.status === "signed_out" || outcome?.status === "forbidden";
 
 // ── Response cache (makes pages open instantly) ─────────────────────────
 // Every successful GET is remembered for this browser tab (memory + sessionStorage).
@@ -248,8 +310,9 @@ async function send(path, { method = "GET", body, form, query, auth = true, retr
 
   // No token yet (page just loaded): get one first instead of failing with 401 and retrying
   if (auth && !accessToken && retry) {
-    const token = await refreshAccessToken();
-    if (!token) retry = false; // no session: one request, no second refresh
+    const outcome = await refreshSession();
+    if (outcome.status === "unavailable") throw new ApiError(outcome.httpStatus, outcome.detail); // still signed in
+    if (outcome.status !== "ok") retry = false; // no session: one request, no second refresh
   }
 
   if (auth && accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -263,10 +326,11 @@ async function send(path, { method = "GET", body, form, query, auth = true, retr
 
   if (res.status === 401 && auth) {
     if (retry) {
-      const token = await refreshAccessToken();
-      if (token) return send(path, { method, body, form, query, auth, retry: false });
+      const outcome = await refreshSession();
+      if (outcome.status === "ok") return send(path, { method, body, form, query, auth, retry: false });
     }
-    if (!accessToken) onSessionExpired?.();
+    // Only a refresh that was refused ends the session; a server that is briefly down does not
+    if (!accessToken && sessionEnded(lastRefresh)) onSessionExpired?.(lastRefresh);
   }
 
   const data = await readBody(res);

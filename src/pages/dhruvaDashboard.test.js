@@ -33,23 +33,18 @@ describe("statusRows", () => {
 });
 
 describe("dashboardKpiCards", () => {
-  test("produces 11 cards", () => {
+  test("produces 7 cards (the 8 Update counts are the strip below them)", () => {
     const cards = dashboardKpiCards({}, null);
-    expect(cards.length).toBe(11);
+    expect(cards.length).toBe(7);
   });
-  test("Total leads opens the period list and every filtered card links even at zero", () => {
+  test("Total leads opens the period list", () => {
     const cards = dashboardKpiCards({ total: 10, pending: 0 }, { from: "2026-11-01", to: "2026-11-05" });
     expect(cards[0].label).toBe("Total leads");
     expect(cards[0].to).toBe("/dhruva-leads?date_from=2026-11-01&date_to=2026-11-05");
-    expect(cards[1].to).toBe("/dhruva-leads?update_status=pending&date_from=2026-11-01&date_to=2026-11-05");
-  });
-  test("Pending card links to the matching filter", () => {
-    const cards = dashboardKpiCards({ pending: 3 }, null);
-    expect(cards[1].to).toContain("update_status=pending");
   });
   test("Quoted amount shows its value and has a matching filter link", () => {
     const cards = dashboardKpiCards({ quoted_count: 2, quoted_total: 90000 }, null);
-    const card = cards[4];
+    const card = cards[1];
     expect(card.label).toBe("Quoted amount");
     expect(card.value).toBe("₹90,000");
     expect(card.to).toContain("quote=has");
@@ -63,23 +58,17 @@ describe("dashboardKpiCards", () => {
   test("the Dhruva KPI labels use the standard names and no subtitles", () => {
     const cards = dashboardKpiCards({ total: 10, pending: 2, interested: 3, not_interested: 1, quoted_count: 2, quoted_total: 90000, converted: 4, converted_pct: 40, conversion_count: 1, conversion_total: 25000, upcoming_30_days: 5 }, null);
     expect(cards.map((card) => card.label)).toEqual([
-      "Total leads", "Pending", "Interested", "Not interested", "Quoted amount", "Quotes sent", "Converted", "Conversion amount", "Upcoming events (30 days)", "Hot leads", "AOV",
+      "Total leads", "Quoted amount", "Quotes sent", "Conversion amount", "Upcoming events (30 days)", "Hot leads", "AOV",
     ]);
-    expect(cards[6].value).toBe("4");
-    expect(cards[7].value).toBe("₹25,000");
+    expect(cards[3].value).toBe("₹25,000");
     expect(cards.every((card) => !Object.hasOwn(card, "caption"))).toBe(true);
-    expect(cards[8].label).toBe("Upcoming events (30 days)");
   });
   test("each filtered KPI uses the requested list filter", () => {
     const cards = dashboardKpiCards({ total: 0, pending: 0, interested: 0, not_interested: 0, quoted_count: 0, converted: 0, conversion_count: 0, upcoming_30_days: 0 }, null);
     expect(cards.map((card) => card.to)).toEqual([
       "/dhruva-leads",
-      "/dhruva-leads?update_status=pending",
-      "/dhruva-leads?update_status=interested",
-      "/dhruva-leads?update_status=not_interested",
       "/dhruva-leads?quote=has",
       "/dhruva-leads?quote=has",
-      "/dhruva-leads?update_status=converted",
       "/dhruva-leads?update_status=converted",
       "/dhruva-leads?upcoming_days=30",
       "/dhruva-leads?hot=yes",
@@ -108,9 +97,9 @@ describe("dashboardKpiCards", () => {
   });
   test("Upcoming events links to list with upcoming_days=30", () => {
     const cards = dashboardKpiCards({ upcoming_30_days: 5 }, { from: "2026-11-01", to: "2026-11-05" });
-    expect(cards[8].to).toContain("upcoming_days=30");
-    expect(cards[8].to).toContain("date_from=2026-11-01");
-    expect(cards[8].to).toContain("date_to=2026-11-05");
-    expect(cards[6].to).toContain("update_status=converted");
+    const upcoming = cards.find((c) => c.key === "upcoming");
+    expect(upcoming.to).toContain("upcoming_days=30");
+    expect(upcoming.to).toContain("date_from=2026-11-01");
+    expect(upcoming.to).toContain("date_to=2026-11-05");
   });
 });
