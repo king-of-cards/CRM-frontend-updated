@@ -247,6 +247,14 @@ function freshAnswer(url, query, reuseMs = FRESH_MS) {
 // across pages; any change made in the app (or logout) ends the reuse at once, as for every GET
 export const REFERENCE_REUSE_MS = 60_000;
 
+// Lists, stats and dashboards: the cached answer only while apiRequest would reuse it (same request,
+// no change made since, within FRESH_MS), so what's shown first is exactly what the request answers.
+// An older answer isn't shown: with filters it could have fewer leads and a smaller total, which
+// then "grew" when the fresh answer came (rows trickling in). Reference data still uses peek().
+export function peekFresh(path, query) {
+  return freshAnswer(buildUrl(path, query), query)?.data;
+}
+
 // Would apiRequest(path, { query, reuseMs }) answer from the reuse window (no request)?
 export function hasFreshAnswer(path, { query, reuseMs = FRESH_MS } = {}) {
   return Boolean(freshAnswer(buildUrl(path, query), query, reuseMs));

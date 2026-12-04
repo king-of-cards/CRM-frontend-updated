@@ -11,6 +11,7 @@ export const STATUSES = [
   { value: "purchased_elsewhere", label: "Already purchased somewhere else" },
   { value: "purchased_with_us", label: "Already purchased with us" },
   { value: "will_call_back", label: "Will call back" },
+  { value: "did_not_pick_call", label: "Did not pick call" },
   { value: "interested", label: "Interested" },
   { value: "not_interested", label: "Not interested" },
 ];

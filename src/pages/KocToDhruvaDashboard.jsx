@@ -66,7 +66,7 @@ export default function KocToDhruvaDashboard({ period, refreshKey }) {
       <section className={`mt-6 grid gap-3 sm:gap-4 ${kpiGridCols(cards.length)}`} aria-label="KOC → Dhruva key numbers">
         {cards.map((c, i) => <Kpi key={c.key} icon={KPI_ICONS[c.key]} label={c.label} value={c.value} to={c.to} gradient={kpiGradient(c.key, i)} loading={kpiLoading} />)}
       </section>
-      {/* The 8 Update counts of the shared leads, adding up to Leads shared; each opens the list */}
+      {/* The 9 Update counts of the shared leads, adding up to Leads shared; each opens the list */}
       <UpdateCounts className="mt-3" counts={updateCountsOf(data?.kpis, data?.kpis ? (data.kpis.shared ?? data.kpis.total) : undefined)} loading={kpiLoading} actionFor={(key) => ({ to: kocToDhruvaListLink({ update_status: [key] }, period) })} />
       <div className="mt-6"><FollowUpsCard flow="koc_to_dhruva" /></div>
       <section className="mt-6 grid gap-4 xl:grid-cols-2">

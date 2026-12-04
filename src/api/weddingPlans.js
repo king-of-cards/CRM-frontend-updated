@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peekFresh } from "./client.js";
 
 // Wedding plans from the "Wedding planner" Google Sheet, copied into the database (admin only).
 
@@ -32,7 +32,7 @@ const listQuery = ({
 export function listWeddingPlans(params) {
   return apiRequest("/wedding-plans", { query: listQuery(params) });
 }
-listWeddingPlans.peek = (params) => peek("/wedding-plans", listQuery(params));
+listWeddingPlans.peek = (params) => peekFresh("/wedding-plans", listQuery(params));
 
 // GET /api/v1/wedding-plans/stats
 // -> { total, last_7_days, upcoming_weddings, not_shared, over_budget, total_budget,
@@ -40,4 +40,4 @@ listWeddingPlans.peek = (params) => peek("/wedding-plans", listQuery(params));
 export function getWeddingPlanStats() {
   return apiRequest("/wedding-plans/stats");
 }
-getWeddingPlanStats.peek = () => peek("/wedding-plans/stats");
+getWeddingPlanStats.peek = () => peekFresh("/wedding-plans/stats");

@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { AlertTriangle, Check } from "lucide-react";
 import { checkText } from "./updateCounts.js";
 
-// The 8 Update counts as a compact strip (two per row on phones, four on wider screens), then
+// The 9 Update counts as a compact strip (two per row on phones, three on wider screens), then
 // "= Total ✓" (or a warning when they don't add up). Each count opens the filtered list.
 //   counts: updateCountsOf(...)
 //   actionFor(key) -> { to } (a link), { onClick, active } (a list's filter, or a chooser) or {}
@@ -25,7 +25,7 @@ export default function UpdateCounts({ counts, actionFor = () => ({}), loading =
           </span>
         )}
       </div>
-      <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+      <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
         {counts.items.map((item) => (
           <li key={item.key} className="min-w-0">
             <CountChip item={item} action={actionFor(item.key) ?? {}} loading={loading} />
@@ -40,6 +40,7 @@ const TONES = {
   amber: "bg-amber-50 text-amber-800 ring-amber-100",
   emerald: "bg-emerald-50 text-emerald-800 ring-emerald-100",
   sky: "bg-sky-50 text-sky-800 ring-sky-100",
+  yellow: "bg-yellow-50 text-yellow-800 ring-yellow-100",
   rose: "bg-rose-50 text-rose-800 ring-rose-100",
   orange: "bg-orange-50 text-orange-800 ring-orange-100",
   violet: "bg-violet-50 text-violet-800 ring-violet-100",

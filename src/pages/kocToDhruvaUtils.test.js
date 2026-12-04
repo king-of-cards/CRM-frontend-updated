@@ -59,7 +59,7 @@ describe("KOC → Dhruva KPI cards", () => {
   const by = Object.fromEntries(cards.map((c) => [c.key, c]));
   const dates = "date_from=2026-11-01&date_to=2026-11-21";
 
-  test("the seven cards, in order (no Potential value; the 8 Update counts are the strip below)", () => {
+  test("the seven cards, in order (no Potential value; the 9 Update counts are the strip below)", () => {
     expect(cards.map((c) => c.label)).toEqual([
       "Leads shared", "Quotes sent", "Quoted amount",
       "Converted", "Conversion amount", "AOV", "Follow-ups due",

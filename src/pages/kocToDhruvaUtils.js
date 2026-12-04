@@ -8,8 +8,8 @@ export const KOC_TO_DHRUVA_PATH = "/koc-to-dhruva";
 export const num = (n) => (n == null || n === 0 ? "—" : Number(n).toLocaleString("en-IN"));
 export const pctText = (p) => (p == null ? "" : `${p}%`);
 
-// Open leads (docs: Update pending, interested or will call back); the rest are closed
-export const OPEN_UPDATES = [PENDING, "interested", "will_call_back"];
+// Open leads (docs: Update pending, interested, will call back or did not pick call); the rest are closed
+export const OPEN_UPDATES = [PENDING, "interested", "will_call_back", "did_not_pick_call"];
 
 // A link to the KOC → Dhruva list with these filters and, unless All time, the period (received)
 export function kocToDhruvaListLink(filters = {}, period) {

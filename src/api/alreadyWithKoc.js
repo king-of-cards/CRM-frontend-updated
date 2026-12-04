@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peekFresh } from "./client.js";
 import { rawFetch, saveFile } from "./crmLeads.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
 
@@ -19,13 +19,13 @@ const statsQuery = ({ matched_source: _ignored, ...filters } = {}) => filters;
 export function getAlreadyWithKocStats(filters) {
   return apiRequest(withQuery(`${BASE}/stats`, statsQuery(filters)));
 }
-getAlreadyWithKocStats.peek = (filters) => peek(withQuery(`${BASE}/stats`, statsQuery(filters)));
+getAlreadyWithKocStats.peek = (filters) => peekFresh(withQuery(`${BASE}/stats`, statsQuery(filters)));
 
 // GET /uploads -> { items, total, page, page_size }
 export function listAlreadyWithKoc(query) {
   return apiRequest(withQuery(`${BASE}/uploads`, query));
 }
-listAlreadyWithKoc.peek = (query) => peek(withQuery(`${BASE}/uploads`, query));
+listAlreadyWithKoc.peek = (query) => peekFresh(withQuery(`${BASE}/uploads`, query));
 
 // GET /uploads/export: the same rows and filters, no paging (over 50,000 rows: 400)
 export async function exportAlreadyWithKoc(format, filters) {

@@ -541,7 +541,7 @@ export default function Dashboard() {
               />}
             </section>
 
-            {/* The 8 Update counts (kpis), adding up to Total leads; each opens that list filtered
+            {/* The 9 Update counts (kpis), adding up to Total leads; each opens that list filtered
                 (several sources: choose one, as for Pending) */}
             <UpdateCounts
               className="mt-3"

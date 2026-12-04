@@ -1,4 +1,4 @@
-import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
+import { apiRequest, peek, peekFresh, REFERENCE_REUSE_MS } from "./client.js";
 import { rawFetch, saveFile } from "./crmLeads.js";
 import { parseCsvHeader } from "../components/crmLeads/crmLeadUtils.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
@@ -26,19 +26,19 @@ export function getKocToDhruvaDashboard(params) {
   return apiRequest(withQuery("/analytics/koc-to-dhruva", dashboardQuery(params)));
 }
 getKocToDhruvaDashboard.peek = (params) =>
-  peek(withQuery("/analytics/koc-to-dhruva", dashboardQuery({ ...params, refresh: false })));
+  peekFresh(withQuery("/analytics/koc-to-dhruva", dashboardQuery({ ...params, refresh: false })));
 
 // ── List, stats, filter options, export (the same filters everywhere) ──
 export function listKocToDhruvaLeads(query) {
   return apiRequest(withQuery(`${BASE}/leads`, query));
 }
-listKocToDhruvaLeads.peek = (query) => peek(withQuery(`${BASE}/leads`, query));
+listKocToDhruvaLeads.peek = (query) => peekFresh(withQuery(`${BASE}/leads`, query));
 
 // -> { total, kpis }
 export function getKocToDhruvaStats(filters) {
   return apiRequest(withQuery(`${BASE}/leads/stats`, filters));
 }
-getKocToDhruvaStats.peek = (filters) => peek(withQuery(`${BASE}/leads/stats`, filters));
+getKocToDhruvaStats.peek = (filters) => peekFresh(withQuery(`${BASE}/leads/stats`, filters));
 
 // -> budgets, pincodes, branches, origins, updates, occasions, quantity_range
 export function getKocToDhruvaFilterOptions() {

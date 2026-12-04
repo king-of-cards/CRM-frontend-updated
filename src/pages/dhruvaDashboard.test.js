@@ -20,7 +20,7 @@ describe("statusRows", () => {
     expect(rows[0].count).toBe(5);
     expect(rows[1].key).toBe("converted");
     expect(rows[1].count).toBe(2);
-    expect(rows.length).toBe(8); // 1 pending + 7 statuses
+    expect(rows.length).toBe(9); // 1 pending + 8 statuses
   });
   test("fills zeros for missing statuses", () => {
     const rows = statusRows({});
@@ -33,7 +33,7 @@ describe("statusRows", () => {
 });
 
 describe("dashboardKpiCards", () => {
-  test("produces 7 cards (the 8 Update counts are the strip below them)", () => {
+  test("produces 7 cards (the 9 Update counts are the strip below them)", () => {
     const cards = dashboardKpiCards({}, null);
     expect(cards.length).toBe(7);
   });

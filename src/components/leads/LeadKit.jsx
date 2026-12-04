@@ -233,7 +233,7 @@ export function SectionShell({
   footer,
 }) {
   const t = THEMES[theme];
-  // stats: the cards, and the 8 Update counts ({ kind: "updates" }, from kpiCards) as a strip below them
+  // stats: the cards, and the 9 Update counts ({ kind: "updates" }, from kpiCards) as a strip below them
   const cards = (stats ?? []).filter((s) => s.kind !== "updates");
   const updates = (stats ?? []).find((s) => s.kind === "updates");
   return (

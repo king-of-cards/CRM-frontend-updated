@@ -5,6 +5,8 @@ import { listVendors } from "../../api/vendors.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { assignableVendors, assignmentChange, assignmentOf, automaticLabel, assignedText, AUTOMATIC_CHOICE, UNASSIGNED_CHOICE } from "./crmAccess.js";
 import { isMultiVendor, vendorChips } from "./leadVendors.js";
+import FollowUpPrompt from "./FollowUpPrompt.jsx";
+import { asksFollowUp, DID_NOT_PICK, followUpSave } from "./followUp.js";
 
 // The editable CRM cells in every lead table: Assigned to, Update, Quoted amount, Conversion amount.
 // Each change is saved at once (only that field) and the row updates in place.
@@ -103,13 +105,16 @@ function SaveError({ error }) {
 function useSaver(save) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // -> true when saved
   const run = async (changes) => {
     setBusy(true);
     setError("");
     try {
       await save(changes);
+      return true;
     } catch (err) {
       setError(err.message || "Couldn't save");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -172,11 +177,13 @@ export function VendorCell({ crm, save }) {
   );
 }
 
-// Update: Pending or one of the 7 values (null = Pending)
+// Update: Pending or one of the 8 values (null = Pending). "Did not pick call" first asks for a
+// follow-up date (tomorrow by default) and saves both together (docs section 27).
 export function UpdateCell({ crm, save, readOnly = false }) {
   const { canEdit } = useAuth();
   const { busy, error, run } = useSaver(save);
-  const info = updateInfo(crm.update_status);
+  const [asking, setAsking] = useState(false);
+  const info = updateInfo(asking ? DID_NOT_PICK : crm.update_status);
   // View only (or several vendors): the status as a plain pill, not a picker
   if (!canEdit || readOnly) {
     return <span title={readOnly ? SEVERAL : undefined} className={`inline-flex rounded-full px-3 py-1 text-xs font-medium ring-1 ${info.style}`}>{info.label}</span>;
@@ -185,9 +192,13 @@ export function UpdateCell({ crm, save, readOnly = false }) {
     <span title={error || undefined}>
       <PillSelect
         label="Update"
-        value={crm.update_status ?? ""}
+        value={asking ? DID_NOT_PICK : (crm.update_status ?? "")}
         busy={busy}
-        onChange={(v) => run({ update_status: v || null })}
+        onChange={(v) => {
+          if (asksFollowUp(v)) return setAsking(true);
+          setAsking(false);
+          run({ update_status: v || null });
+        }}
         className={`${info.style} ${error ? "ring-red-400" : ""}`}
       >
         <option value="">{PENDING_UPDATE.label}</option>
@@ -197,6 +208,15 @@ export function UpdateCell({ crm, save, readOnly = false }) {
           </option>
         ))}
       </PillSelect>
+      {asking && (
+        <FollowUpPrompt
+          busy={busy}
+          onCancel={() => setAsking(false)}
+          onSave={async (date) => {
+            if (await run(followUpSave(date))) setAsking(false);
+          }}
+        />
+      )}
       <SaveError error={error} />
     </span>
   );

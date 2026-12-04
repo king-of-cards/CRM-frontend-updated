@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peekFresh } from "./client.js";
 
 // WhatsApp leads copied from the Google Sheet into the database (admin only).
 
@@ -17,10 +17,10 @@ const listQuery = ({ page = 1, pageSize = 10, search, country, sort = "submitted
 export function listWhatsAppLeads(params) {
   return apiRequest("/whatsapp-leads", { query: listQuery(params) });
 }
-listWhatsAppLeads.peek = (params) => peek("/whatsapp-leads", listQuery(params));
+listWhatsAppLeads.peek = (params) => peekFresh("/whatsapp-leads", listQuery(params));
 
 // GET /api/v1/whatsapp-leads/stats -> { total, last_7_days, upcoming_events, top_countries: [{ country, count }] }
 export function getWhatsAppLeadStats() {
   return apiRequest("/whatsapp-leads/stats");
 }
-getWhatsAppLeadStats.peek = () => peek("/whatsapp-leads/stats");
+getWhatsAppLeadStats.peek = () => peekFresh("/whatsapp-leads/stats");

@@ -1,4 +1,4 @@
-import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
+import { apiRequest, peek, peekFresh, REFERENCE_REUSE_MS } from "./client.js";
 
 // GET /api/v1/spin-leads   (admin only, read-only PostgreSQL table)
 // Returns { columns: [{ name, type, json_field?, source?, key? }], items: [...], total, page, page_size }
@@ -32,7 +32,7 @@ export function listSpinLeads(params) {
   return apiRequest("/spin-leads", { query: spinQuery(params) });
 }
 // Last answer for the same params (instant display), or undefined
-listSpinLeads.peek = (params) => peek("/spin-leads", spinQuery(params));
+listSpinLeads.peek = (params) => peekFresh("/spin-leads", spinQuery(params));
 
 // GET /api/v1/spin-leads/filter-options -> { budgets: [{ value, count }], has_branch, has_pincode, has_budget }
 export function getSpinFilterOptions() {

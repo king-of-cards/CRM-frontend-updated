@@ -5,11 +5,11 @@ import { kpiCards, pendingCardFilter } from "./kpiCards.js";
 import { checkText, UPDATE_KEYS, updateCountFilter, updateCountsOf } from "./updateCounts.js";
 import UpdateCounts from "./UpdateCounts.jsx";
 
-// The list pages' numbers: Total leads, the 8 Update counts (adding up to Total) and the amounts
+// The list pages' numbers: Total leads, the 9 Update counts (adding up to Total) and the amounts
 // (docs/API_REFERENCE.md, "KPIs: the same everywhere, adding up to total")
 
 const KPIS = {
-  total: 120, pending: 60, interested: 14, will_call_back: 10, not_interested: 9,
+  total: 120, pending: 52, interested: 14, will_call_back: 10, did_not_pick_call: 8, not_interested: 9,
   purchased_elsewhere: 12, purchased_with_us: 5, converted: 6, not_converted: 4,
   quoted_count: 11, quoted_total: 1650000, converted_pct: 5.0, conversion_count: 5, conversion_total: 720000,
 };
@@ -25,7 +25,7 @@ describe("KPI cards (stats.kpis)", () => {
       ["Conversion amount", "₹7.2 L"],
     ]);
     expect(cards[1].counts.items.map((i) => [i.label, i.count])).toEqual([
-      ["Pending", 60], ["Interested", 14], ["Will call back", 10], ["Not interested", 9],
+      ["Pending", 52], ["Interested", 14], ["Will call back", 10], ["Did not pick call", 8], ["Not interested", 9],
       ["Already purchased elsewhere", 12], ["Already purchased with us", 5], ["Converted", 6], ["Not converted", 4],
     ]);
   });
@@ -39,10 +39,10 @@ describe("KPI cards (stats.kpis)", () => {
   });
 });
 
-describe("the 8 Update counts add up to Total", () => {
+describe("the 9 Update counts add up to Total", () => {
   test("they add up: = Total ✓", () => {
     const c = updateCountsOf(KPIS);
-    expect(UPDATE_KEYS).toHaveLength(8);
+    expect(UPDATE_KEYS).toHaveLength(9);
     expect(c).toMatchObject({ total: 120, sum: 120, check: "ok" });
     expect(checkText(c).short).toBe("= Total ✓");
   });
@@ -81,16 +81,16 @@ describe("each count filters the list", () => {
 
 describe("the strip", () => {
   const html = (props) => renderToString(<MemoryRouter><UpdateCounts {...props} /></MemoryRouter>);
-  test("8 counts, each a button on a list (the active one pressed), and the check", () => {
+  test("9 counts, each a button on a list (the active one pressed), and the check", () => {
     const out = html({ counts: updateCountsOf(KPIS), actionFor: (key) => ({ onClick: () => {}, active: key === "pending" }) });
-    expect(out.match(/<button/g)).toHaveLength(8);
+    expect(out.match(/<button/g)).toHaveLength(9);
     expect(out.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(out).toContain("Already purchased elsewhere");
     expect(out).toContain("= Total ✓");
   });
   test("links on a dashboard; a warning when they don't add up", () => {
-    const out = html({ counts: updateCountsOf({ ...KPIS, pending: 59 }), actionFor: (key) => ({ to: `/x?update_status=${key}` }) });
-    expect(out.match(/<a /g)).toHaveLength(8);
+    const out = html({ counts: updateCountsOf({ ...KPIS, pending: 51 }), actionFor: (key) => ({ to: `/x?update_status=${key}` }) });
+    expect(out.match(/<a /g)).toHaveLength(9);
     expect(out).toContain('href="/x?update_status=not_converted"');
     expect(out).toContain("≠ Total: 119 of 120");
     expect(out).toContain('role="alert"');

@@ -65,7 +65,7 @@ export default function DhruvaLeadsDashboard({ period, refreshKey }) {
     <section className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3" aria-label="Dhruva key numbers">
       {cards.map((c, i) => <Kpi key={c.key} icon={kpiIcons[c.key]} label={c.label} value={c.value} to={c.to} gradient={kpiGradient(c, i)} loading={kpiLoading} />)}
     </section>
-    {/* The 8 Update counts of the period's leads, adding up to Total leads; each opens the list */}
+    {/* The 9 Update counts of the period's leads, adding up to Total leads; each opens the list */}
     <UpdateCounts className="mt-3" counts={updateCountsOf(data?.kpis)} loading={kpiLoading} actionFor={(key) => ({ to: dhruvaListLink({ update_status: [key] }, period) })} />
     <div className="mt-6"><FollowUpsCard flow="dhruva" /></div>
     <section className="mt-6 grid gap-4 xl:grid-cols-2">

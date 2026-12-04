@@ -102,6 +102,13 @@ let KocToDhruvaDashboard;
 let DashboardPage;
 let DhruvaLeadPanel;
 let VendorToKocDashboard;
+const answerFor = (path) =>
+  mode !== "data" ? undefined
+    : String(path).startsWith("/vendors") ? ANSWER.vendors
+    : String(path).startsWith("/analytics/koc-to-dhruva") ? DASH
+    : String(path).startsWith("/analytics/overview") ? OVERVIEW
+    : String(path).startsWith("/analytics/vendor-to-koc") ? VK
+    : ANSWER;
 beforeAll(async () => {
   globalThis.sessionStorage = storage;
   globalThis.localStorage = storage;
@@ -109,7 +116,8 @@ beforeAll(async () => {
   mock.module("../api/client.js", () => ({
     ...real,
     // Per path: the vendor list is an array, the sheet status { sources }, the rest ANSWER
-    peek: (path) => (mode !== "data" ? undefined : String(path).startsWith("/vendors") ? ANSWER.vendors : String(path).startsWith("/analytics/koc-to-dhruva") ? DASH : String(path).startsWith("/analytics/overview") ? OVERVIEW : String(path).startsWith("/analytics/vendor-to-koc") ? VK : ANSWER),
+    peek: (path) => answerFor(path),
+    peekFresh: (path) => answerFor(path), // lists, stats and dashboards
     apiRequest: () => new Promise(() => {}), // never answers: effects don't run in this test anyway
   }));
   PAGES = {

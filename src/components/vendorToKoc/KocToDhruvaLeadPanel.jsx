@@ -13,6 +13,7 @@ import Drawer, { Alert, fieldCls, primaryBtn, secondaryBtn } from "../crmLeads/D
 import { useAuth } from "../../auth/useAuth.js";
 import { ViewOnlyBadge } from "../shared/ViewOnly.jsx";
 import { dateTimeText, dayText, dhruvaErrors, phoneText, rupeesText, statusLabel, STATUSES, PENDING } from "../../pages/dhruvaUtils.js";
+import { withUpdate } from "../leads/followUp.js";
 import { budgetText, crmChanges, crmFormOf as formOf, quantityText } from "../../pages/kocToDhruvaUtils.js";
 import { branchText } from "../leads/stores.js";
 
@@ -55,7 +56,8 @@ export default function KocToDhruvaLeadPanel({ lead, onClose, onSaved, isHot = f
 
   if (!lead) return null;
   const d = lead.display ?? {};
-  const set = (key, value) => { setSaved(false); setForm((f) => ({ ...f, [key]: value })); };
+  // "Did not pick call" fills an empty follow-up date with tomorrow (docs section 27)
+  const set = (key, value) => { setSaved(false); setForm((f) => (key === "update_status" ? withUpdate(f, value) : { ...f, [key]: value })); };
 
   async function save(e) {
     e?.preventDefault();

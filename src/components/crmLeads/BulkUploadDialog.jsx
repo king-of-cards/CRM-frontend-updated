@@ -125,7 +125,7 @@ function CellInput({ field, value, onChange, onBlur, errors, branches, vendors }
   const cls = `${fieldCls} min-w-[140px] py-1.5 ${invalid ? "border-red-300" : ""}`;
   let input;
   if (field.type === "update") {
-    // Update: Pending (empty) or one of the 7 values; the preview sends the code (null = Pending)
+    // Update: Pending (empty) or one of the 8 values; the preview sends the code (null = Pending)
     const known = !value || UPDATE_OPTIONS.some((o) => o.value === value);
     input = (
       <select

@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peekFresh } from "./client.js";
 
 // Wedding & event photography leads, copied from the "Wedding" Google Sheet into the database (admin only).
 
@@ -30,7 +30,7 @@ const listQuery = ({
 export function listWeddingLeads(params) {
   return apiRequest("/wedding-leads", { query: listQuery(params) });
 }
-listWeddingLeads.peek = (params) => peek("/wedding-leads", listQuery(params));
+listWeddingLeads.peek = (params) => peekFresh("/wedding-leads", listQuery(params));
 
 // GET /api/v1/wedding-leads/stats
 // -> { total, last_7_days, upcoming_events, not_shared, repeats,
@@ -38,4 +38,4 @@ listWeddingLeads.peek = (params) => peek("/wedding-leads", listQuery(params));
 export function getWeddingLeadStats() {
   return apiRequest("/wedding-leads/stats");
 }
-getWeddingLeadStats.peek = () => peek("/wedding-leads/stats");
+getWeddingLeadStats.peek = () => peekFresh("/wedding-leads/stats");

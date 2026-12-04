@@ -249,7 +249,7 @@ export default function VendorToKocDashboard({ period, refreshKey, isAdmin }) {
             )}
           </section>
 
-          {/* The 8 Update counts over the period's leads (vendors: their own), adding up to Total
+          {/* The 9 Update counts over the period's leads (vendors: their own), adding up to Total
               leads; each opens the list with that Update and the period */}
           <UpdateCounts
             className="mt-3"

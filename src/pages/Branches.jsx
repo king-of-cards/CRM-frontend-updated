@@ -18,9 +18,53 @@ import {
   updateBranch,
 } from "../api/branches.js";
 import { listVendors } from "../api/vendors.js";
+import Modal, { modalCancelBtn, modalPrimaryBtn } from "../components/shared/Modal.jsx";
+import { BRANCH_CHANGE_TEXT, timeText } from "../components/team/leadRules.js";
 
 // Branches (stores): the spin wheel stores a branch id on every lead. Each branch has a
 // vendor, so spin leads from that store go to the right partner automatically.
+// The vendor shown is the one in force now (docs/API_REFERENCE.md section 22: the branch vendor
+// rule in force, else the Branches page vendor), with when it started and the next scheduled
+// change. Changing it ends the current rule now and starts a new one from now, so it asks first.
+
+const vendorName = (vendors, id) => vendors.find((v) => String(v.id) === String(id))?.name;
+
+// "Since 5 Dec 2026, 12:00 am" / "From the beginning" for a rule; nothing for the Branches page vendor
+function sinceText(b) {
+  if (b.vendor_source !== "rule") return null;
+  return b.vendor_since ? `Since ${timeText(b.vendor_since)}` : "From the beginning";
+}
+const nextText = (b) =>
+  b.next_vendor_change ? `Next: ${b.next_vendor_change.vendor?.name ?? "Automatic"} from ${timeText(b.next_vendor_change.from)}` : null;
+
+// The confirm before a vendor change (the card's picker or the edit form)
+function VendorChangeConfirm({ branch, vendorId, vendors, busy, error, onConfirm, onCancel }) {
+  const to = vendorId ? vendorName(vendors, vendorId) ?? `Vendor #${vendorId}` : "Automatic (area rules)";
+  return (
+    <Modal
+      title={`Change ${branch.name}’s vendor to ${to}?`}
+      role="alertdialog"
+      size="sm:max-w-sm"
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} className={modalCancelBtn}>Cancel</button>
+          <button type="button" onClick={onConfirm} disabled={busy} className={modalPrimaryBtn}>
+            {busy ? "Saving…" : "Change vendor"}
+          </button>
+        </>
+      }
+    >
+      <p className="text-sm text-gray-600">{BRANCH_CHANGE_TEXT}</p>
+      {branch.next_vendor_change && (
+        <p className="mt-2 text-xs text-gray-500">The scheduled change stays: {nextText(branch).replace(/^Next: /, "")}.</p>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-200">{error}</p>
+      )}
+    </Modal>
+  );
+}
 
 const fmt = (n) => (n ?? 0).toLocaleString("en-IN");
 const fieldCls =
@@ -53,23 +97,28 @@ function BranchForm({ branch, presetId, vendors, onClose, onSaved }) {
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false); // the vendor changed: asked before saving
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const startVendor = branch?.vendor ? String(branch.vendor.id) : "";
+  const vendorChanged = !isNew && form.vendor_id !== startVendor;
 
   async function submit(e) {
-    e.preventDefault();
+    e?.preventDefault();
     if (!form.name.trim()) return setError("Enter the branch name.");
+    if (vendorChanged && !confirming) return setConfirming(true);
     setSaving(true);
     setError("");
     const body = {
       name: form.name.trim(),
       code: form.code.trim() || null,
       city: form.city.trim() || null,
-      vendor_id: form.vendor_id ? Number(form.vendor_id) : null,
       manager_name: form.manager_name.trim() || null,
       contact_number: form.contact_number.trim() || null,
       address: form.address.trim() || null,
       is_active: form.is_active,
     };
+    // The vendor only when it changed (a change ends the rule in force now: docs section 22)
+    if (isNew || vendorChanged) body.vendor_id = form.vendor_id ? Number(form.vendor_id) : null;
     try {
       if (isNew)
         await createBranch({ ...body, id: form.id ? Number(form.id) : null });
@@ -77,8 +126,9 @@ function BranchForm({ branch, presetId, vendors, onClose, onSaved }) {
       onSaved();
       onClose();
     } catch (err) {
+      setConfirming(false);
       setError(
-        err.status === 409
+        err.status === 409 && isNew
           ? `Branch id ${form.id} already exists.`
           : err.message,
       );
@@ -238,6 +288,11 @@ function BranchForm({ branch, presetId, vendors, onClose, onSaved }) {
             />
             Active store
           </label>
+          {!isNew && (sinceText(branch) || nextText(branch)) && (
+            <p className="text-xs text-gray-500">
+              {[sinceText(branch), nextText(branch)].filter(Boolean).join(" · ")}
+            </p>
+          )}
           {error && (
             <p
               role="alert"
@@ -265,6 +320,16 @@ function BranchForm({ branch, presetId, vendors, onClose, onSaved }) {
           </button>
         </div>
       </form>
+      {confirming && (
+        <VendorChangeConfirm
+          branch={branch}
+          vendorId={form.vendor_id}
+          vendors={vendors}
+          busy={saving}
+          onConfirm={() => submit()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }
@@ -278,6 +343,8 @@ export default function Branches() {
   const [presetId, setPresetId] = useState(null);
   const [importing, setImporting] = useState(false);
   const [savingVendor, setSavingVendor] = useState(null);
+  const [pendingVendor, setPendingVendor] = useState(null); // { branch, vendorId } waiting for the confirm
+  const [vendorError, setVendorError] = useState("");
 
   const load = useCallback(() => {
     listBranches()
@@ -295,15 +362,18 @@ export default function Branches() {
       .catch(() => {});
   }, [load]);
 
+  // After the confirm: the vendor from now (the rule in force ends now, a new one starts now)
   async function changeVendor(branch, vendorId) {
     setSavingVendor(branch.id);
+    setVendorError("");
     try {
       await updateBranch(branch.id, {
         vendor_id: vendorId ? Number(vendorId) : null,
       });
+      setPendingVendor(null);
       load();
     } catch (err) {
-      setError(err.message);
+      setVendorError(err.message);
     } finally {
       setSavingVendor(null);
     }
@@ -489,7 +559,10 @@ export default function Branches() {
                   <select
                     value={b.vendor ? String(b.vendor.id) : ""}
                     disabled={savingVendor === b.id}
-                    onChange={(e) => changeVendor(b, e.target.value)}
+                    onChange={(e) => {
+                      setVendorError("");
+                      setPendingVendor({ branch: b, vendorId: e.target.value });
+                    }}
                     className={`mt-0.5 w-full cursor-pointer bg-transparent text-sm font-semibold outline-none ${b.vendor || b.auto_vendor ? "text-brand-800" : "text-amber-700"}`}
                   >
                     <option value="">
@@ -503,6 +576,13 @@ export default function Branches() {
                       </option>
                     ))}
                   </select>
+                  {(sinceText(b) || nextText(b)) && (
+                    <span className="mt-0.5 block text-[11px] leading-snug text-gray-500">
+                      {sinceText(b)}
+                      {sinceText(b) && nextText(b) && <br />}
+                      {nextText(b) && <span className="text-sky-700">{nextText(b)}</span>}
+                    </span>
+                  )}
                 </label>
               </div>
 
@@ -534,10 +614,24 @@ export default function Branches() {
 
       <p className="mt-6 text-xs text-gray-500">
         A spin lead's vendor: one picked in the CRM wins; otherwise its branch's
-        vendor. A branch's vendor is automatic (“· auto”, from the vendors' area
-        rules: RJ for Chamrajpet, Phodeo for the rest of Bangalore, OHP
-        elsewhere) unless you pick one here.
+        vendor for the date the lead was received (the branch rules on Team →
+        Vendors → Lead rules). A branch's vendor is automatic (“· auto”, from the
+        vendors' area rules: RJ for Chamrajpet, Phodeo for the rest of Bangalore,
+        OHP elsewhere) unless you pick one here. Picking one here changes it from
+        now: leads received before keep their vendor.
       </p>
+
+      {pendingVendor && (
+        <VendorChangeConfirm
+          branch={pendingVendor.branch}
+          vendorId={pendingVendor.vendorId}
+          vendors={vendors}
+          busy={savingVendor === pendingVendor.branch.id}
+          error={vendorError}
+          onConfirm={() => changeVendor(pendingVendor.branch, pendingVendor.vendorId)}
+          onCancel={() => setPendingVendor(null)}
+        />
+      )}
 
       {editing !== undefined && (
         <BranchForm

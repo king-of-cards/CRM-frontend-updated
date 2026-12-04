@@ -15,6 +15,7 @@ import { parseSort } from "../dashboard/FilterSelect.jsx";
 import { CARD_AMOUNTS, fmt, Pagination, SectionShell } from "../leads/LeadKit.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
+import { useLoaded, usePagedList } from "../leads/usePagedList.js";
 import { describeVendorToKoc, suggestionsFrom, suggestQuery } from "../leads/searchMatch.js";
 import { KOC, withoutKocAdminKeys } from "../leads/leadFilters.js";
 import { fieldCls } from "../crmLeads/Drawer.jsx";
@@ -33,6 +34,8 @@ import HotLeadStar from "../leads/HotLeadStar.jsx";
 import AlsoInBadges from "../leads/AlsoInBadges.jsx";
 import { toggleHotOptimistically } from "../leads/hotLeadToggle.js";
 import { SkeletonRows } from "../shared/Skeleton.jsx";
+import FollowUpPrompt from "../leads/FollowUpPrompt.jsx";
+import { asksFollowUp, DID_NOT_PICK, followUpSave } from "../leads/followUp.js";
 
 // Vendors → KOC leads (docs/API_REFERENCE.md section 11). Admins see every vendor's leads and
 // edit Update, Additional comments and Follow-up date in the table; vendor logins see only
@@ -71,8 +74,10 @@ function useSave(lead, onSaved) {
     setError("");
     try {
       onSaved(await updateKocLead(lead.id, changes));
+      return true;
     } catch (err) {
       setError(kocErrors(err).message || Object.values(kocErrors(err).fields).join(" "));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -80,15 +85,22 @@ function useSave(lead, onSaved) {
   return { busy, error, save };
 }
 
+// "Did not pick call" first asks for a follow-up date (tomorrow), saved with it (docs section 27)
 function StatusCell({ lead, onSaved }) {
   const { busy, error, save } = useSave(lead, onSaved);
+  const [asking, setAsking] = useState(false);
   return (
     <div>
       <select
         aria-label="Update"
-        value={lead.update_status ?? PENDING}
+        value={asking ? DID_NOT_PICK : (lead.update_status ?? PENDING)}
         disabled={busy}
-        onChange={(e) => save({ update_status: e.target.value === PENDING ? null : e.target.value })}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (asksFollowUp(v)) return setAsking(true);
+          setAsking(false);
+          save({ update_status: v === PENDING ? null : v });
+        }}
         className={`${fieldCls} w-52 py-1.5 text-xs`}
       >
         <option value={PENDING}>Pending</option>
@@ -98,6 +110,7 @@ function StatusCell({ lead, onSaved }) {
           </option>
         ))}
       </select>
+      {asking && <FollowUpPrompt busy={busy} onCancel={() => setAsking(false)} onSave={async (date) => { if (await save(followUpSave(date))) setAsking(false); }} />}
       <CellError text={error} />
     </div>
   );
@@ -149,7 +162,6 @@ export default function VendorToKocLeads() {
   // seesAll: the admin view (admins and view-only logins); isAdmin && canEdit: admin edits
   const { isAdmin, seesAll, canEdit, canSeeLeads, user: me } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [page, setPage] = useState(1);
   // Rows per page live in the URL too (?page_size=25)
   const { filters, query, queryKey, update, clear, apply, clearFilters, count, pageSize, setPageSize } =
     useLeadFilters(KOC);
@@ -159,13 +171,26 @@ export default function VendorToKocLeads() {
   const apiFilters = seesAll ? query : withoutKocAdminKeys(query);
   const listParams = (p) => ({ page: p, page_size: pageSize, ...apiFilters, ...parseSort(sortValue) });
 
-  const [data, setData] = useState(() => listKocLeads.peek(listParams(1)) ?? null);
-  const [stats, setStats] = useState(() => getKocStats.peek(apiFilters) ?? null);
   const [vendors, setVendors] = useState(() => (seesAll ? (listKocVendors.peek() ?? []) : []));
-  const [loading, setLoading] = useState(() => !listKocLeads.peek(listParams(1)));
-  const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // One request per page (usePagedList.js); the stats over the same filters, at the same time
+  const { page, setPage, data, setData, loading, error: listError } = usePagedList({
+    enabled: canSeeLeads,
+    key: `${seesAll}|${queryKey}|${sortValue}|${pageSize}`,
+    load: (p) => listKocLeads(listParams(p)),
+    peek: (p) => listKocLeads.peek(listParams(p)),
+    reloadKey,
+  });
+  const { data: stats, setData: setStats } = useLoaded({
+    enabled: canSeeLeads,
+    key: `${seesAll}|${queryKey}`,
+    load: () => getKocStats(apiFilters),
+    peek: () => getKocStats.peek(apiFilters),
+    reloadKey,
+    keep: false,
+  });
+  const error = listError ? { kind: "error", text: kocErrors(listError).message } : null;
   const [dialog, setDialog] = useState(null); // "single" | "bulk"
   const [exporting, setExporting] = useState(false);
   const [openId, setOpenId] = useState(null); // the lead shown in the details panel
@@ -179,9 +204,6 @@ export default function VendorToKocLeads() {
   const [userNames, setUserNames] = useState({}); // admins: login id -> name ("Added by")
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
-  // Any filter or sort change goes back to page 1
-  useEffect(() => setPage(1), [queryKey, sortValue, pageSize]);
-
   // Vendors for the filter and the add forms, and login names (admins only)
   useEffect(() => {
     if (!canSeeLeads || !seesAll) return;
@@ -192,31 +214,6 @@ export default function VendorToKocLeads() {
       .then((list) => setUserNames(Object.fromEntries(list.map((u) => [u.id, u.name]))))
       .catch(() => {});
   }, [canSeeLeads, seesAll, isAdmin, reloadKey]);
-
-  useEffect(() => {
-    if (!canSeeLeads) return;
-    let cancelled = false;
-    const params = listParams(page);
-    const cached = listKocLeads.peek(params);
-    if (cached) setData(cached);
-    setLoading(!cached);
-    listKocLeads(params)
-      .then((res) => {
-        if (!cancelled) {
-          setData(res);
-          setError(null);
-        }
-      })
-      .catch((err) => !cancelled && setError({ kind: "error", text: kocErrors(err).message }))
-      .finally(() => !cancelled && setLoading(false));
-    getKocStats(apiFilters)
-      .then((s) => !cancelled && setStats(s))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSeeLeads, seesAll, page, pageSize, queryKey, sortValue, reloadKey]);
 
   const items = data?.items ?? [];
   useEffect(() => {

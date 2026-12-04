@@ -1,6 +1,6 @@
 import { updateCountFilter, updateCountsOf } from "./updateCounts.js";
 
-// The KPI cards on every list page: Total leads, the 8 Update counts (one compact strip, adding up to
+// The KPI cards on every list page: Total leads, the 9 Update counts (one compact strip, adding up to
 // Total) and the amounts (docs/API_REFERENCE.md, "KPIs: the same everywhere, adding up to total"),
 // from the list's stats.kpis, so they follow the current filters. Pure, no React.
 // "—" when a value is zero or missing.

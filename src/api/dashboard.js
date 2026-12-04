@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peek, peekFresh } from "./client.js";
 
 // The Dashboard's period-aware requests (docs/API_REFERENCE.md, "9. Dashboard: date filter").
 // Admins and vendor logins (vendors only get their own leads). The list pages keep their own
@@ -16,7 +16,7 @@ const overviewQuery = ({ period, dateFrom, dateTo, refresh = false } = {}) => ({
 export function getDashboardOverview(params) {
   return apiRequest("/analytics/overview", { query: overviewQuery(params) });
 }
-getDashboardOverview.peek = (params) => peek("/analytics/overview", overviewQuery({ ...params, refresh: false }));
+getDashboardOverview.peek = (params) => peekFresh("/analytics/overview", overviewQuery({ ...params, refresh: false }));
 
 // "Latest leads": the newest 6 of a list, arrived in the period
 const LATEST = {

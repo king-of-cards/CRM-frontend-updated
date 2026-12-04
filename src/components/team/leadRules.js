@@ -1,5 +1,5 @@
-// Lead rules on the Team page (docs/API_REFERENCE.md section 22): partner rules and service
-// conditions for spin leads. Pure, no React. Every time is India time.
+// Lead rules on the Team page (docs/API_REFERENCE.md section 22): partner rules, service
+// conditions and branch vendor rules for spin leads. Pure, no React. Every time is India time.
 import { formatDateTime } from "../shared/dates.js";
 
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -130,6 +130,69 @@ export const keywordSuggestions = (options) =>
 // Only active vendors may be picked for a rule
 export const activeVendors = (vendors) => (vendors ?? []).filter((v) => v.is_active !== false);
 
+// ── Branch vendor rules ── (a branch's vendor for spin leads received in the rule's dates)
+// active_from null = from the beginning; active_to null = no end
+export const fromText = (iso) => (iso ? timeText(iso) : "From the beginning");
+export const toText = (iso) => (iso ? timeText(iso) : "No end");
+
+const byName = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), "en", { sensitivity: "base" });
+// Active, then upcoming, then ended; by branch, then start (from the beginning first)
+export function sortBranchRules(rules) {
+  return [...(rules ?? [])].sort(
+    (a, b) =>
+      (ORDER[a.status] ?? 3) - (ORDER[b.status] ?? 3) ||
+      byName(a.branch_name, b.branch_name) ||
+      String(a.active_from ?? "").localeCompare(String(b.active_from ?? "")),
+  );
+}
+
+// The form: { branch_id, vendor_id, from_beginning, active_from, active_to } (inputs' values)
+export const branchRuleForm = (rule, vendorId, now) => ({
+  branch_id: rule?.branch_id != null ? String(rule.branch_id) : "",
+  vendor_id: String(rule?.vendor_id ?? vendorId ?? ""),
+  from_beginning: rule ? rule.active_from == null : false,
+  active_from: rule ? toInputValue(rule.active_from) : nowInputValue(now),
+  active_to: toInputValue(rule?.active_to),
+});
+
+// POST body: from the beginning sends no start
+export function newBranchRuleBody(form) {
+  const body = { branch_id: Number(form.branch_id), vendor_id: Number(form.vendor_id), active_to: toApiTime(form.active_to) };
+  if (form.from_beginning) body.from_beginning = true;
+  else if (form.active_from) body.active_from = toApiTime(form.active_from);
+  return body;
+}
+
+// PATCH body: only what changed (active_from null = from the beginning, active_to null = no end)
+export function branchRuleChanges(rule, form) {
+  const out = {};
+  if (Number(form.vendor_id) !== Number(rule.vendor_id)) out.vendor_id = Number(form.vendor_id);
+  const from = form.from_beginning ? "" : form.active_from || "";
+  if (form.from_beginning ? rule.active_from != null : from !== toInputValue(rule.active_from)) {
+    out.active_from = form.from_beginning ? null : toApiTime(from);
+  }
+  if ((form.active_to || "") !== toInputValue(rule.active_to)) out.active_to = toApiTime(form.active_to);
+  return out;
+}
+
+// The "Branch rules" summary: one row per branch with a rule in force or scheduled:
+// { branch_id, branch_name, now: rule in force or null, next: the next rule to start or null }
+export function branchRuleSummary(rules) {
+  const byBranch = new Map();
+  for (const r of rules ?? []) {
+    if (r.status !== "active" && r.status !== "upcoming") continue;
+    const row = byBranch.get(r.branch_id) ?? { branch_id: r.branch_id, branch_name: r.branch_name, now: null, next: null };
+    if (r.status === "active") row.now = r;
+    else if (!row.next || String(r.active_from ?? "") < String(row.next.active_from ?? "")) row.next = r;
+    byBranch.set(r.branch_id, row);
+  }
+  return [...byBranch.values()].sort((a, b) => byName(a.branch_name, b.branch_name));
+}
+
+// The Branches page: what a vendor change from now does (docs: PATCH /branches/{id})
+export const BRANCH_CHANGE_TEXT =
+  "This ends the current rule now and starts a new one from now. Leads received before now keep their vendor.";
+
 // ── Change log ──
 const ACTIONS = { created: "Created", updated: "Changed", ended: "Ended", set: "Set", removed: "Removed" };
 function ruleSide(s) {
@@ -141,8 +204,22 @@ function conditionSide(s) {
   if (!s) return ALL_TEXT;
   return conditionText(s);
 }
-// One log entry -> { title, before, after }
-export function logEntryText(e) {
+// A branch rule's dates and vendor; vendorName(id) names a vendor id (the entry's own when it matches)
+function branchSide(s, e, vendorName) {
+  if (!s) return "";
+  const name = String(s.vendor_id) === String(e.vendor_id) && e.vendor_name ? e.vendor_name : vendorName?.(s.vendor_id) ?? `Vendor #${s.vendor_id}`;
+  return `${name} (${fromText(s.active_from)} → ${s.active_to ? timeText(s.active_to) : "no end"})`;
+}
+// One log entry -> { title, before, after }. vendorName(id): optional, names vendors of branch rules.
+export function logEntryText(e, vendorName) {
+  if (e.kind === "branch_vendor") {
+    const page = e.after?.from_branches_page ? " (Branches page)" : "";
+    return {
+      title: `${ACTIONS[e.action] ?? e.action ?? "Changed"} · Branch rule: ${e.branch_name ?? `Branch #${e.branch_id}`}${page}`,
+      before: e.before ? branchSide(e.before, e, vendorName) : "",
+      after: e.after ? branchSide(e.after, e, vendorName) : "",
+    };
+  }
   const what = e.kind === "service_condition" ? "Services it takes" : "Partner rule";
   const title = `${ACTIONS[e.action] ?? e.action ?? "Changed"} · ${what}`;
   const side = e.kind === "service_condition" ? conditionSide : ruleSide;

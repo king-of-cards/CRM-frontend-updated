@@ -6,7 +6,7 @@
 
 export const VENDOR_FIELDS = ["update_status", "quoted_amount", "quoted_date", "conversion_amount"];
 export const ADMIN_FIELDS = ["vendor_id", "assigned_to", "payout_percent", "payout_amount"];
-export const SHARED_FIELDS = ["notes"];
+export const SHARED_FIELDS = ["notes", "follow_up_date"];
 
 export function canEdit(isAdmin, field) {
   if (SHARED_FIELDS.includes(field)) return true;

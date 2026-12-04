@@ -8,6 +8,7 @@ import { formatDateTime, formatDay, personName } from "../shared/dates.js";
 import { copyChanges, copyForm, copyOf, copySaveOptions } from "./leadVendors.js";
 import PayoutField from "./PayoutField.jsx";
 import { payoutText, percentError } from "./payout.js";
+import { withUpdate } from "./followUp.js";
 
 // One vendor's copy of a lead's CRM details (docs section 19): Update, follow-up date, notes and
 // the amounts, with its own Save. The save changes only this vendor's copy: admins send
@@ -72,8 +73,9 @@ export default function VendorCopyCard({ copy, source, leadKey, context = {}, is
       .finally(() => setHotBusy(false));
   }
   const id = `vendor-copy-${vendor.id}`;
+  // "Did not pick call" fills an empty follow-up date with tomorrow (docs section 27)
   const set = (key, value) => {
-    setForm((f) => ({ ...f, [key]: value }));
+    setForm((f) => (key === "update_status" ? withUpdate(f, value) : { ...f, [key]: value }));
     setSaved(false);
   };
 

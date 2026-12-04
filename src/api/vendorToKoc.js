@@ -1,4 +1,4 @@
-import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
+import { apiRequest, peek, peekFresh, REFERENCE_REUSE_MS } from "./client.js";
 import { rawFetch, saveFile } from "./crmLeads.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
 
@@ -23,19 +23,19 @@ export function getKocDashboard(params) {
   return apiRequest(withQuery("/analytics/vendor-to-koc", dashboardQuery(params)));
 }
 getKocDashboard.peek = (params) =>
-  peek(withQuery("/analytics/vendor-to-koc", dashboardQuery({ ...params, refresh: false })));
+  peekFresh(withQuery("/analytics/vendor-to-koc", dashboardQuery({ ...params, refresh: false })));
 
 // ── List, stats, export (one filter definition) ──
 // query: page, page_size, filters…, sort, order
 export function listKocLeads(query) {
   return apiRequest(withQuery(`${BASE}/leads`, query));
 }
-listKocLeads.peek = (query) => peek(withQuery(`${BASE}/leads`, query));
+listKocLeads.peek = (query) => peekFresh(withQuery(`${BASE}/leads`, query));
 
 export function getKocStats(filters) {
   return apiRequest(withQuery(`${BASE}/leads/stats`, filters));
 }
-getKocStats.peek = (filters) => peek(withQuery(`${BASE}/leads/stats`, filters));
+getKocStats.peek = (filters) => peekFresh(withQuery(`${BASE}/leads/stats`, filters));
 
 export async function exportKocLeads(format, filters) {
   const res = await rawFetch(`${BASE}/leads/export`, { query: { format, ...filters } });

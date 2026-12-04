@@ -28,6 +28,7 @@ import { kpiCards, pendingCardFilter } from "../leads/kpiCards.js";
 import CrmRowBadge from "../crmLeads/CrmRowBadge.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
+import { useLoaded, usePagedList } from "../leads/usePagedList.js";
 import { isGiftService, servicesOf } from "../leads/otherServices.js";
 
 // Spin leads: read live from the workflow database (read-only), plus the leads added or uploaded
@@ -178,7 +179,6 @@ export default function RecentLeads({ source = "spin" }) {
   const Icon = look.icon;
   const { seesAll, canSeeLeads } = useAuth(); // admins and viewers: Explore all fields and the admin filters
   const [createdCol, setCreatedCol] = useState(() => storedCreated(source));
-  const [page, setPage] = useState(1);
   // Filters, kept in the URL; the same for the list and the export
   // Rows per page live in the URL too (?page_size=25)
   const { filters, query, queryKey, update, clear, apply, clearFilters, count, pageSize, setPageSize } =
@@ -186,17 +186,45 @@ export default function RecentLeads({ source = "spin" }) {
   const sortValue = filters.sort || "created:desc";
   const [openKey, setOpenKey] = useState(null); // lead to open (picked from the search suggestions)
   const [options, setOptions] = useState(() => getFilterOptions.peek(source) ?? null);
-  const [stats, setStats] = useState(() => getLeadStats.peek(source, query) ?? null);
   const [branches, setBranches] = useState(
     () => listBranches.peek()?.branches ?? [],
   );
   const vendors = useVendors();
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   const lastParams = useRef({}); // the list's current params, for Export
+  const [discoverError, setDiscoverError] = useState(null);
+
+  // The list's sort: the "created" column (found on the first visit), "none" = the API's order
+  const [sortKey, sortOrder] = sortValue.split(":");
+  const sort = sortKey === "created" ? createdCol || undefined : sortKey === "none" ? undefined : sortKey;
+  const listParams = (p) => listQuery({ page: p, pageSize, filters: query, sort, order: sort ? sortOrder : undefined });
+  useEffect(() => {
+    lastParams.current = { ...query, sort, order: sort ? sortOrder : undefined };
+  });
+
+  // One request per page (usePagedList.js), once the created column is known; the stats over the
+  // same filters at the same time (they used to wait for the list, so the numbers changed twice)
+  const { page, setPage, data, setData, loading, error: listError } = usePagedList({
+    enabled: Boolean(canSeeLeads) && createdCol !== undefined,
+    key: `${queryKey}|${sortValue}|${pageSize}|${createdCol}`,
+    load: (p) => listLeads(source, listParams(p)),
+    peek: (p) => listLeads.peek(source, listParams(p)),
+    reloadKey,
+  });
+  const { data: stats } = useLoaded({
+    enabled: Boolean(canSeeLeads),
+    key: queryKey,
+    // Stats over the same filters: GET /spin-leads/stats -> { total, kpis }
+    load: () => getLeadStats(source, query),
+    peek: () => getLeadStats.peek(source, query),
+    reloadKey,
+    keep: false,
+  });
+  const failed = listError ?? discoverError;
+  const error = failed
+    ? { kind: "error", text: failed.status === 503 ? "The workflow database is unavailable right now." : failed.message }
+    : null;
 
   const columns = useMemo(() => data?.columns ?? [], [data]);
   const f = useMemo(() => pick(columns), [columns]);
@@ -216,9 +244,6 @@ export default function RecentLeads({ source = "spin" }) {
     return list.length ? list : [{ value: "none:asc", label: "Newest first" }];
   }, [createdCol, f]);
 
-  // Any filter or sort change goes back to page 1
-  useEffect(() => setPage(1), [queryKey, sortValue, pageSize]);
-
   // Dropdown values: branches, pincodes, budgets, origins, interests, vendors (admins)
   useEffect(() => {
     if (!canSeeLeads) return;
@@ -235,74 +260,26 @@ export default function RecentLeads({ source = "spin" }) {
       .catch(() => {});
   }, [canSeeLeads]);
 
+  // First visit: learn the columns and find the "created" column (remembered for this tab); the
+  // list then loads sorted by it
   useEffect(() => {
-    if (!canSeeLeads) return;
+    if (!canSeeLeads || createdCol !== undefined) return;
     let cancelled = false;
-
-    const [key, order] = sortValue.split(":");
-    const sort =
-      key === "created"
-        ? createdCol || undefined
-        : key === "none"
-          ? undefined
-          : key;
-    const params = listQuery({
-      page,
-      pageSize,
-      filters: query,
-      sort,
-      order: sort ? order : undefined,
-    });
-    lastParams.current = { ...query, sort, order: sort ? order : undefined };
-
-    const cached =
-      createdCol !== undefined ? listLeads.peek(source, params) : undefined;
-    if (cached) setData(cached);
-    setLoading(!cached);
-
-    (async () => {
-      try {
-        let res;
-        if (createdCol === undefined) {
-          // First visit: learn the columns, find the "created" column, then sort by it
-          res = await listLeads(source, { page: 1, page_size: PAGE_SIZE });
-          const found = pick(res.columns).created;
-          try {
-            sessionStorage.setItem(createdKey(source), found ?? "");
-          } catch {
-            // fine: found again next time
-          }
-          if (!cancelled) setCreatedCol(found ?? null);
-          return; // the effect runs again with the column known
+    listLeads(source, { page: 1, page_size: PAGE_SIZE })
+      .then((res) => {
+        const found = pick(res.columns).created;
+        try {
+          sessionStorage.setItem(createdKey(source), found ?? "");
+        } catch {
+          // fine: found again next time
         }
-        res = await listLeads(source, params);
-        // Stats over the same filters: GET /spin-leads/stats -> { total, kpis }
-        getLeadStats(source, query)
-          .then((st) => !cancelled && setStats(st))
-          .catch(() => {});
-        if (!cancelled) {
-          setData(res);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled)
-          setError({
-            kind: "error",
-            text:
-              err.status === 503
-                ? "The workflow database is unavailable right now."
-                : err.message,
-          });
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
+        if (!cancelled) setCreatedCol(found ?? null);
+      })
+      .catch((err) => !cancelled && setDiscoverError(err));
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSeeLeads, page, pageSize, queryKey, sortValue, createdCol, reloadKey]);
+  }, [canSeeLeads, createdCol, source]);
 
   if (!canSeeLeads) return null;
   const items = data?.items ?? [];

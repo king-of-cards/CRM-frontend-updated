@@ -20,6 +20,7 @@ import { useAuth } from "../../auth/useAuth.js";
 import { ViewOnlyBadge } from "../shared/ViewOnly.jsx";
 import { duplicateMessage } from "../shared/duplicates.js";
 import { DhruvaFieldInput, DhruvaFieldList, dhruvaValueText } from "./DhruvaFields.jsx";
+import { withUpdate } from "../leads/followUp.js";
 
 // The lead's initials for the header (as in the Spin / Wedding lead panels)
 const initials = (name) =>
@@ -66,8 +67,9 @@ export default function DhruvaLeadPanel({ lead, isAdmin, onClose, onSaved, onArc
   if (!lead) return null;
   const access = dhruvaFieldAccess(!canEdit ? "viewer" : isAdmin ? "admin" : "dhruva");
   const canSave = access.editBasic || access.editAdmin;
+  // "Did not pick call" fills an empty follow-up date with tomorrow (docs section 27)
   const set = (key, value) => {
-    setForm((f) => ({ ...f, [key]: value }));
+    setForm((f) => (key === "update_status" ? withUpdate(f, value) : { ...f, [key]: value }));
     setFieldErrors((old) => ({ ...old, [key]: undefined }));
     setSaved(false);
   };

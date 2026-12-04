@@ -88,7 +88,7 @@ const SOURCE_LABELS = { spin: "Spin leads", whatsapp: "International", wedding: 
 
 // The list filter and the count behind each chooser KPI. "aov": exactly the leads AOV averages
 // (converted, with a conversion amount).
-// Each of the 8 Update counts (pending, interested, … not_converted): update_status=<key>.
+// Each of the 9 Update counts (pending, interested, … not_converted): update_status=<key>.
 const KPI_KINDS = {
   ...Object.fromEntries(UPDATE_KEYS.map((key) => [key, { filter: { update_status: key }, count: (o) => o[key] ?? 0 }])),
   quotes: { filter: { quote: "has" }, count: (o) => o.quotes_count ?? o.quoted_count },
@@ -118,7 +118,7 @@ export function singleSourceKpiLinks(source, period) {
   const link = (filter) => outcomeLink(path, filter, period);
   return {
     total: link({}),
-    // The 8 Update counts: pending, interested, will_call_back, … not_converted
+    // The 9 Update counts: pending, interested, will_call_back, did_not_pick_call, … not_converted
     ...Object.fromEntries(UPDATE_KEYS.map((key) => [key, link({ update_status: key })])),
     quoted: link({ quote: "has" }),
     conversion: link({ conversion: "has" }),

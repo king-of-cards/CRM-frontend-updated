@@ -3,14 +3,18 @@ import { Pencil, Plus, X } from "lucide-react";
 import Drawer, { Alert, fieldCls, primaryBtn, secondaryBtn } from "../crmLeads/Drawer.jsx";
 import Modal, { modalCancelBtn, modalDangerBtn, modalPrimaryBtn } from "../shared/Modal.jsx";
 import {
+  createBranchVendorRule,
   createPartnerRule,
+  endBranchVendorRule,
   endPartnerRule,
   getAssignmentRulesLog,
   getVendorAssignmentRules,
   removeServiceCondition,
   setServiceCondition,
+  updateBranchVendorRule,
   updatePartnerRule,
 } from "../../api/assignmentRules.js";
+import { listBranches } from "../../api/branches.js";
 import { getSpinFilterOptions } from "../../api/spinLeads.js";
 import { apiErrorText } from "../../api/errors.js";
 import {
@@ -19,23 +23,30 @@ import {
   STATUS_CLASSES,
   activeVendors,
   addKeyword,
+  branchRuleChanges,
+  branchRuleForm,
   conditionSave,
   conditionState,
   conditionText,
+  fromText,
   keywordSuggestions,
   logEntryText,
+  newBranchRuleBody,
   newRuleBody,
   nowInputValue,
   ruleChanges,
   ruleForm,
   sameKeywords,
+  sortBranchRules,
   sortRules,
   statusLabel,
   timeText,
+  toText,
 } from "./leadRules.js";
 
 // One vendor's lead rules (docs/API_REFERENCE.md section 22), opened from the Vendors section of
-// the Team page: the services it takes (branch / area spin leads), its partner rules and the change
+// the Team page: the services it takes (branch / area spin leads), its partner rules, its branches
+// (branch vendor rules: which branches' spin leads it gets, by received date) and the change
 // history. Admins edit; view-only logins read (canEdit false). Inactive vendors can't get new rules
 // or conditions (the API answers 422), so those controls are off. API errors (409 overlap, 422
 // validation) are shown as returned. Every time is India time.
@@ -344,8 +355,174 @@ function RuleForm({ vendor, vendors, rule, suggestions, onSaved, onCancel }) {
   );
 }
 
+// ── Branch rule form (add or edit) ──
+function BranchRuleForm({ vendor, vendors, branches, rule, onSaved, onCancel }) {
+  const editing = Boolean(rule);
+  const [form, setForm] = useState(() => branchRuleForm(rule, vendor.id));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setError("");
+  };
+  const choices = activeVendors(vendors);
+  const own = vendors.find((v) => String(v.id) === form.vendor_id);
+  const vendorOptions = own && !choices.includes(own) ? [own, ...choices] : choices;
+  const branchOptions = [...branches].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!editing && !form.branch_id) return setError("Choose a branch.");
+    setBusy(true);
+    setError("");
+    try {
+      if (editing) {
+        const changes = branchRuleChanges(rule, form);
+        if (Object.keys(changes).length) await updateBranchVendorRule(rule.id, changes);
+      } else {
+        await createBranchVendorRule(newBranchRuleBody(form));
+      }
+      await onSaved();
+    } catch (err) {
+      setError(apiErrorText(err));
+      setBusy(false);
+    }
+  }
+
+  const id = editing ? `branch-rule-${rule.id}` : `new-branch-rule-${vendor.id}`;
+  return (
+    <Modal
+      title={editing ? `Edit branch rule · ${rule.branch_name}` : `Add branch · ${vendor.name}`}
+      onClose={onCancel}
+      footer={
+        <>
+          <button type="button" onClick={onCancel} className={modalCancelBtn}>Cancel</button>
+          <button type="submit" form={id} disabled={busy} className={modalPrimaryBtn}>{busy ? "Saving…" : editing ? "Save" : "Add rule"}</button>
+        </>
+      }
+    >
+      <form id={id} onSubmit={submit} noValidate className="space-y-4">
+        {editing ? (
+          <p className="text-sm text-gray-700">
+            Branch: <span className="font-medium text-gray-900">{rule.branch_name}</span>
+            <span className="block text-[11px] text-gray-500">The branch can’t change: end this rule and add another.</span>
+          </p>
+        ) : (
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-gray-600">Branch</span>
+            <select value={form.branch_id} onChange={(e) => set("branch_id", e.target.value)} className={fieldCls}>
+              <option value="">Choose a branch…</option>
+              {branchOptions.map((b) => (
+                <option key={b.id} value={String(b.id)}>
+                  {b.name}{b.city ? ` · ${b.city}` : ""}{b.is_active === false ? " (inactive)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {editing && (
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-gray-600">Vendor</span>
+            <select value={form.vendor_id} onChange={(e) => set("vendor_id", e.target.value)} className={fieldCls}>
+              {vendorOptions.map((v) => (
+                <option key={v.id} value={String(v.id)} disabled={v.is_active === false}>
+                  {v.name}{v.is_active === false ? " (inactive)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-gray-600">From (India time)</span>
+              <input type="datetime-local" value={form.from_beginning ? "" : form.active_from} disabled={form.from_beginning} onChange={(e) => set("active_from", e.target.value)} className={fieldCls} />
+            </label>
+            <label className="mt-1.5 flex items-center gap-2 text-xs text-gray-600">
+              <input type="checkbox" checked={form.from_beginning} onChange={(e) => set("from_beginning", e.target.checked)} />
+              From the beginning
+            </label>
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-gray-600">To (optional, India time)</span>
+            <input type="datetime-local" value={form.active_to} onChange={(e) => set("active_to", e.target.value)} className={fieldCls} />
+            <span className="mt-1 block text-[11px] text-gray-500">{form.active_to ? "Leads received from this moment are not covered." : "No end."}</span>
+          </label>
+        </div>
+        <p className="text-xs text-gray-500">
+          Spin leads from this branch received in these dates go to this vendor. One rule per branch at any time: to change a branch’s vendor from a date, end or shorten its current rule first (or change it on the Branches page, from now).
+        </p>
+        {error && <Alert>{error}</Alert>}
+      </form>
+    </Modal>
+  );
+}
+
+// ── Branches (this vendor's branch vendor rules) ──
+export function BranchRulesBlock({ rules, editable, canEdit, active, onAdd, onEdit, onEnd }) {
+  return (
+    <Section
+      title="Branches"
+      description="Spin leads from these branches, received in the rule’s dates, go to this vendor (India time)."
+      actions={
+        editable && (
+          <button type="button" onClick={onAdd} className={`${chipBtn} bg-gray-900 text-white ring-gray-900 hover:bg-gray-700`}>
+            <Plus size={13} /> Add branch
+          </button>
+        )
+      }
+    >
+      {rules.length === 0 ? (
+        <p className="text-sm text-gray-500">No branch rules.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-sm">
+            <thead className="text-xs text-gray-500">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Branch</th>
+                <th className="py-2 pr-3 font-medium">From</th>
+                <th className="py-2 pr-3 font-medium">To</th>
+                <th className="py-2 pr-3 font-medium">Status</th>
+                {canEdit && <th className="py-2 font-medium" aria-label="Actions" />}
+              </tr>
+            </thead>
+            <tbody>
+              {rules.map((r) => (
+                <tr key={r.id} className="border-t border-gray-100 align-top">
+                  <td className="py-2 pr-3 font-medium text-gray-900">{r.branch_name ?? `Branch #${r.branch_id}`}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 text-gray-700">{fromText(r.active_from)}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 text-gray-700">{toText(r.active_to)}</td>
+                  <td className="py-2 pr-3">
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ${STATUS_CLASSES[r.status] ?? STATUS_CLASSES.ended}`}>{statusLabel(r.status)}</span>
+                  </td>
+                  {canEdit && (
+                    <td className="py-1">
+                      <div className="flex justify-end gap-2">
+                        {active && (
+                          <button type="button" onClick={() => onEdit(r)} aria-label={`Edit branch rule ${r.branch_name}`} className={`${chipBtn} text-gray-700 ring-gray-200 hover:bg-gray-50`}>
+                            <Pencil size={12} /> Edit
+                          </button>
+                        )}
+                        {r.status !== "ended" && (
+                          <button type="button" onClick={() => onEnd(r)} aria-label={`End branch rule ${r.branch_name}`} className={`${chipBtn} text-red-700 ring-red-200 hover:bg-red-50`}>
+                            End
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 // ── Change history ──
-function History({ vendorId, reloadKey }) {
+function History({ vendorId, reloadKey, vendorName }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -368,7 +545,7 @@ function History({ vendorId, reloadKey }) {
       {data !== null && items.length === 0 && <p className="text-sm text-gray-500">No changes yet.</p>}
       <ol className="space-y-2">
         {items.map((e) => {
-          const t = logEntryText(e);
+          const t = logEntryText(e, vendorName);
           return (
             <li key={e.id} className="rounded-xl bg-gray-50 px-3 py-2 text-sm ring-1 ring-gray-100">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -402,7 +579,9 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
   const [error, setError] = useState("");
   const [suggestions, setSuggestions] = useState([]);
   const [form, setForm] = useState(null); // { rule } | { rule: null } (add)
-  const [ending, setEnding] = useState(null);
+  const [ending, setEnding] = useState(null); // { kind: "partner" | "branch", rule }
+  const [branchForm, setBranchForm] = useState(null); // { rule } | { rule: null } (add)
+  const [branches, setBranches] = useState(() => listBranches.peek()?.branches ?? []);
   const [endBusy, setEndBusy] = useState(false);
   const [endError, setEndError] = useState("");
   const [logKey, setLogKey] = useState(0);
@@ -422,6 +601,14 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
     load();
   }, [load]);
 
+  // Branch names for the Add branch form
+  useEffect(() => {
+    if (!canEdit) return;
+    listBranches()
+      .then((d) => setBranches(d?.branches ?? []))
+      .catch(() => {});
+  }, [canEdit]);
+
   useEffect(() => {
     if (!canEdit) return;
     getSpinFilterOptions()
@@ -431,6 +618,7 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
 
   const saved = async () => {
     setForm(null);
+    setBranchForm(null);
     await load();
     setLogKey((k) => k + 1);
     onChanged?.();
@@ -440,7 +628,7 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
     setEndBusy(true);
     setEndError("");
     try {
-      await endPartnerRule(ending.id);
+      await (ending.kind === "branch" ? endBranchVendorRule(ending.rule.id) : endPartnerRule(ending.rule.id));
       setEnding(null);
       await saved();
     } catch (err) {
@@ -454,6 +642,8 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
   const condition = Array.isArray(sc) ? (sc.find((c) => String(c.vendor_id) === String(vendor.id)) ?? null) : (sc ?? null);
   const rules = sortRules((data?.partner_rules ?? []).filter((r) => String(r.vendor_id) === String(vendor.id)));
   const fallback = data?.fallback ?? {};
+  const branchRules = sortBranchRules((data?.branch_vendor_rules ?? []).filter((r) => String(r.vendor_id) === String(vendor.id)));
+  const vendorName = (id) => vendors.find((v) => String(v.id) === String(id))?.name;
 
   return (
     <Drawer kicker="Lead rules" title={vendor.name} onClose={onClose} wide>
@@ -517,7 +707,7 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
                                   </button>
                                 )}
                                 {r.status !== "ended" && (
-                                  <button type="button" onClick={() => { setEnding(r); setEndError(""); }} className={`${chipBtn} text-red-700 ring-red-200 hover:bg-red-50`}>
+                                  <button type="button" onClick={() => { setEnding({ kind: "partner", rule: r }); setEndError(""); }} className={`${chipBtn} text-red-700 ring-red-200 hover:bg-red-50`}>
                                     End
                                   </button>
                                 )}
@@ -531,18 +721,34 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
                 </div>
               )}
             </Section>
+
+            <BranchRulesBlock
+              rules={branchRules}
+              editable={editable}
+              canEdit={canEdit}
+              active={active}
+              onAdd={() => setBranchForm({ rule: null })}
+              onEdit={(r) => setBranchForm({ rule: r })}
+              onEnd={(r) => {
+                setEnding({ kind: "branch", rule: r });
+                setEndError("");
+              }}
+            />
           </>
         )}
 
-        <History vendorId={vendor.id} reloadKey={logKey} />
+        <History vendorId={vendor.id} reloadKey={logKey} vendorName={vendorName} />
       </div>
 
       {form && (
         <RuleForm vendor={vendor} vendors={vendors} rule={form.rule} suggestions={suggestions} onSaved={saved} onCancel={() => setForm(null)} />
       )}
-      {ending && (
+      {branchForm && (
+        <BranchRuleForm vendor={vendor} vendors={vendors} branches={branches} rule={branchForm.rule} onSaved={saved} onCancel={() => setBranchForm(null)} />
+      )}
+      {ending?.kind === "branch" && (
         <Confirm
-          title={`End the rule "${ending.keyword}"?`}
+          title={`End the ${ending.rule.branch_name} rule?`}
           confirmLabel="End rule"
           danger
           busy={endBusy}
@@ -550,7 +756,22 @@ export default function LeadRulesPanel({ vendor, vendors, canEdit, onClose, onCh
           onConfirm={end}
           onCancel={() => setEnding(null)}
         >
-          {ending.status === "upcoming"
+          {ending.rule.status === "upcoming"
+            ? "It hasn’t started yet, so it will never apply."
+            : `It stops now. Leads received before now keep ${vendor.name}; leads received from now on that no rule covers get the branch’s Branches page vendor, else the area rules.`}
+        </Confirm>
+      )}
+      {ending?.kind === "partner" && (
+        <Confirm
+          title={`End the rule "${ending.rule.keyword}"?`}
+          confirmLabel="End rule"
+          danger
+          busy={endBusy}
+          error={endError}
+          onConfirm={end}
+          onCancel={() => setEnding(null)}
+        >
+          {ending.rule.status === "upcoming"
             ? "It hasn't started yet, so it will never apply."
             : "It stops now. Leads received before now keep this vendor; edit the dates to take it off older leads."}
         </Confirm>
