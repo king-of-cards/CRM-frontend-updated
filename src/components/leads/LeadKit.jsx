@@ -233,9 +233,11 @@ export function SectionShell({
   footer,
 }) {
   const t = THEMES[theme];
-  // stats: the cards, and the 9 Update counts ({ kind: "updates" }, from kpiCards) as a strip below them
-  const cards = (stats ?? []).filter((s) => s.kind !== "updates");
+  // stats: Total leads ({ kind: "total" }) and the six Update cards ({ kind: "updates" }, from
+  // kpiCards) in one row, then the other cards (amounts, ...)
   const updates = (stats ?? []).find((s) => s.kind === "updates");
+  const total = updates ? (stats ?? []).find((s) => s.kind === "total") : null;
+  const cards = (stats ?? []).filter((s) => s.kind !== "updates" && s !== total);
   return (
     <section className="mt-6 overflow-hidden rounded-3xl bg-white ring-1 ring-gray-100 shadow-lg shadow-gray-200/50">
       {/* Coloured strip */}
@@ -274,9 +276,21 @@ export function SectionShell({
         </p>
       )}
 
+      {updates && (
+        <div className="mt-4 px-4 sm:mt-5 sm:px-6">
+          <UpdateCounts
+            counts={updates.counts}
+            total={total ? { label: total.label, value: total.value } : null}
+            actionFor={(key) =>
+              updates.filter ? { onClick: () => updates.filter.pick(key), active: updates.filter.activeKey === key } : {}
+            }
+          />
+        </div>
+      )}
+
       {cards.length > 0 && (
         <div
-          className={`mt-4 grid gap-3 px-4 sm:mt-5 sm:px-6 ${kpiGridCols(cards.length)}`}
+          className={`${updates ? "mt-3" : "mt-4 sm:mt-5"} grid gap-3 px-4 sm:px-6 ${kpiGridCols(cards.length)}`}
           aria-label="Key numbers"
         >
           {/* Phones: two per row, every number visible (as on the Dashboard) */}
@@ -316,17 +330,6 @@ export function SectionShell({
               </div>
             );
           })}
-        </div>
-      )}
-
-      {updates && (
-        <div className="mt-3 px-4 sm:px-6">
-          <UpdateCounts
-            counts={updates.counts}
-            actionFor={(key) =>
-              updates.filter ? { onClick: () => updates.filter.pick(key), active: updates.filter.activeKey === key } : {}
-            }
-          />
         </div>
       )}
 

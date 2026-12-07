@@ -1,7 +1,7 @@
 import { updateCountFilter, updateCountsOf } from "./updateCounts.js";
 
-// The KPI cards on every list page: Total leads, the 9 Update counts (one compact strip, adding up to
-// Total) and the amounts (docs/API_REFERENCE.md, "KPIs: the same everywhere, adding up to total"),
+// The KPI cards on every list page: Total leads, the six Update cards (Pending, Interested, Not
+// interested, Converted, Not converted, Others; adding up to Total) and the amounts (docs/API_REFERENCE.md, "KPIs: the same everywhere, adding up to total"),
 // from the list's stats.kpis, so they follow the current filters. Pure, no React.
 // "—" when a value is zero or missing.
 
@@ -21,12 +21,12 @@ const n = (v) => (v ? count(v) : "—");
 // The list's Update filter for the counts (see updateCountFilter); kept under its old name
 export const pendingCardFilter = updateCountFilter;
 
-// -> [{ label, value, tone?, onClick?, active? } | { kind: "updates", counts, filter }] for
-// SectionShell's stats. filter: updateCountFilter(...) makes each count filter the list.
+// -> [{ kind: "total", label, value }, { kind: "updates", counts, filter }, { label, value, ... }...]
+// for SectionShell's stats. filter: updateCountFilter(...) makes each Update card filter the list.
 export function kpiCards(kpis, filter = null) {
   const k = kpis ?? {};
   return [
-    { label: "Total leads", value: n(k.total) },
+    { kind: "total", label: "Total leads", value: n(k.total) },
     { kind: "updates", label: "Updates", counts: updateCountsOf(kpis), filter },
     {
       label: "Quoted amount",

@@ -102,8 +102,16 @@ let KocToDhruvaDashboard;
 let DashboardPage;
 let DhruvaLeadPanel;
 let VendorToKocDashboard;
+let AlreadyWithKoc;
+// "zero": Already with KOC's answers with nothing in them (0 everywhere, no rows)
+const ZERO_STATS = { uploaded_rows: 0, new_saved: 0, already_known: 0, already_known_pct: 0, by_source: [], by_vendor: [], checked_from: "2026-12-01T00:00:00+05:30" };
 const answerFor = (path) =>
-  mode !== "data" ? undefined
+  mode === "zero"
+    ? String(path).startsWith("/already-with-koc/stats") ? ZERO_STATS
+      : String(path).startsWith("/already-with-koc/uploads") ? { items: [], total: 0, page: 1, page_size: 25 }
+      : String(path).startsWith("/vendors") ? { not: "an array" } // a wrong shape must not break the page
+      : undefined
+  : mode !== "data" ? undefined
     : String(path).startsWith("/vendors") ? ANSWER.vendors
     : String(path).startsWith("/analytics/koc-to-dhruva") ? DASH
     : String(path).startsWith("/analytics/overview") ? OVERVIEW
@@ -133,6 +141,7 @@ beforeAll(async () => {
   DashboardPage = (await import("./Dashboard.jsx")).default;
   DhruvaLeadPanel = (await import("../components/vendorToKoc/DhruvaLeadPanel.jsx")).default;
   VendorToKocDashboard = (await import("./VendorToKocDashboard.jsx")).default;
+  AlreadyWithKoc = (await import("./AlreadyWithKoc.jsx")).default;
 });
 
 const ROLES = {
@@ -460,5 +469,39 @@ describe("Dhruva → KOC activity (who, when, field, old → new)", () => {
     expect(activityDescription({ action: "field_changed", field: "whatsapp_status", old_value: null, new_value: "Read" })).toBe("WhatsApp status: — → Read");
     expect(activityDescription({ action: "field_changed", field: "comments", old_value: "a", new_value: "b" })).toBe("Comments: a → b");
     expect(activityDescription({ action: "field_changed", field: "phones", old_value: "9845012345", new_value: "9845012345, 9845012346" })).toBe("Phone numbers: 9845012345 → 9845012345, 9845012346");
+  });
+});
+
+// Already with KOC (Vendors → KOC flow; admins and view-only logins): the KPI cards, the date and
+// matched-source filters and an empty state are always there, also with 0 everywhere and no rows
+describe("Already with KOC with nothing in it", () => {
+  const page = (role) =>
+    renderToString(
+      <AuthContext.Provider value={authFor(ROLES[role])}>
+        <MemoryRouter initialEntries={["/already-with-koc"]}>
+          <AlreadyWithKoc />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+  for (const role of ["admin", "viewer"]) {
+    test(`${role}: KPI cards with 0, both filters, the empty state`, () => {
+      mode = "zero";
+      const html = page(role);
+      for (const label of ["Uploaded", "New saved", "Already known", "By Spin"]) expect(html).toContain(label);
+      expect(html).toMatch(/text-2xl[^>]*>0</);
+      expect(html).not.toContain(">—<");
+      expect(html).toContain("All time"); // the date range filter
+      expect(html).toContain("Matched source");
+      expect(html).toContain("No leads were refused for these filters.");
+      expect(html).not.toContain("Loading leads");
+    });
+  }
+  test("before any answer: the cards and filters, the table loading (no empty state yet)", () => {
+    mode = "empty";
+    const html = page("admin");
+    expect(html).toContain("Already known");
+    expect(html).toContain("Matched source");
+    expect(html).toContain("Loading leads");
+    expect(html).not.toContain("No leads were refused");
   });
 });

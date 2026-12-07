@@ -134,7 +134,10 @@ export const branchRows = (byBranch, period) =>
   }));
 
 // The dashboard's KPI cards; each opens the list where an exact filter exists (with the period).
-// Follow-ups due covers every open lead (not only the period).
+// Follow-ups due covers every open lead (not only the period). Converted is an Update card
+// (UpdateCounts), with its % of shared as convertedHint.
+export const convertedHint = (kpis) => (kpis?.converted && kpis.converted_pct != null ? `${pctText(kpis.converted_pct)} of shared` : null);
+
 export function dashboardKpiCards(kpis, period) {
   const k = kpis ?? {};
   const link = (filters) => kocToDhruvaListLink(filters, period);
@@ -144,12 +147,6 @@ export function dashboardKpiCards(kpis, period) {
     { key: "shared", label: "Leads shared", value: num(shared), to: link({}) },
     { key: "quotes_sent", label: "Quotes sent", value: num(k.quotes_count), to: link({ quote: "has" }) },
     { key: "quoted_amount", label: "Quoted amount", value: k.quoted_count ? shortRupees(k.quoted_total ?? 0) : "—", to: link({ quote: "has" }) },
-    {
-      key: "converted",
-      label: "Converted",
-      value: k.converted ? `${num(k.converted)}${k.converted_pct != null ? ` · ${pctText(k.converted_pct)}` : ""}` : "—",
-      to: link({ update_status: ["converted"] }),
-    },
     { key: "conversion_amount", label: "Conversion amount", value: k.conversion_count ? shortRupees(k.conversion_total ?? 0) : "—", to: link({ conversion: "has" }) },
     { key: "aov", label: "AOV", value: aov == null ? "—" : shortRupees(Math.round(aov)), to: link(AOV_FILTERS) },
     { key: "follow_ups_due", label: "Follow-ups due", value: num(k.follow_ups_due), to: kocToDhruvaListLink({ follow_up: "due" }) },

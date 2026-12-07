@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLoaded } from "../components/leads/usePagedList.js";
 import { useSearchParams } from "react-router";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout.jsx";
@@ -48,41 +49,46 @@ function Card({ label, value, hint }) {
   );
 }
 
+const asList = (v) => (Array.isArray(v) ? v : []);
+
+function ErrorLine({ text, className = "" }) {
+  return <p role="alert" className={`rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200 ${className}`}>{text}</p>;
+}
+
 export default function AlreadyWithKoc() {
   const [params, setParams] = useSearchParams();
   const f = useMemo(() => filtersFromSearch(params), [params]);
   const filters = useMemo(() => apiFilters(f), [f]);
   const key = filtersToSearch(f).toString();
 
-  const [stats, setStats] = useState(() => getAlreadyWithKocStats.peek(filters) ?? null);
-  const [list, setList] = useState(() => listAlreadyWithKoc.peek({ ...filters, page: f.page, page_size: f.page_size }) ?? null);
-  const [vendors, setVendors] = useState(() => listKocVendors.peek() ?? []);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [vendors, setVendors] = useState(() => asList(listKocVendors.peek()));
+  const [exportError, setExportError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    listKocVendors().then((v) => setVendors(Array.isArray(v) ? v : [])).catch(() => {});
+    listKocVendors().then((v) => setVendors(asList(v))).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    let live = true;
-    setLoading(true);
-    setError("");
-    Promise.all([getAlreadyWithKocStats(filters), listAlreadyWithKoc({ ...filters, page: f.page, page_size: f.page_size })])
-      .then(([s, l]) => {
-        if (!live) return;
-        setStats(s);
-        setList(l);
-      })
-      .catch((err) => live && setError(apiErrorText(err)))
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-    // key: the filters and paging as one string (filters and f follow it)
-  }, [key, reload]);
+  // Two separate requests, each with its own loading state and error (as the API returned it):
+  // the KPI cards (GET /stats) and the table (GET /uploads). One failing doesn't hide the other.
+  const statsKey = JSON.stringify(filters); // the filters without paging
+  const listQuery = { ...filters, page: f.page, page_size: f.page_size };
+  const statsAnswer = useLoaded({
+    key: statsKey,
+    load: () => getAlreadyWithKocStats(filters),
+    peek: () => getAlreadyWithKocStats.peek(filters),
+    reloadKey: reload,
+  });
+  const listAnswer = useLoaded({
+    key,
+    load: () => listAlreadyWithKoc(listQuery),
+    peek: () => listAlreadyWithKoc.peek(listQuery),
+    reloadKey: reload,
+  });
+  const stats = statsAnswer.data;
+  const list = listAnswer.data;
+  const loading = statsAnswer.loading || listAnswer.loading;
 
   // Change filters (back to page 1 unless the page itself changes)
   function update(changes) {
@@ -92,11 +98,11 @@ export default function AlreadyWithKoc() {
 
   async function doExport(format) {
     setExporting(true);
-    setError("");
+    setExportError("");
     try {
       await exportAlreadyWithKoc(format, filters);
     } catch (err) {
-      setError(apiErrorText(err));
+      setExportError(apiErrorText(err));
     } finally {
       setExporting(false);
     }
@@ -104,8 +110,8 @@ export default function AlreadyWithKoc() {
 
   const kwik = kwikSyncText(stats?.kwik_sync);
   const cards = kpiCardsOf(stats);
-  const tiles = stats?.by_vendor ?? [];
-  const items = list?.items ?? [];
+  const tiles = asList(stats?.by_vendor);
+  const items = asList(list?.items);
   const vendorOptions = vendors.map((v) => ({ value: String(v.id), label: v.name }));
   const anyFilter = Object.keys(filters).length > 0;
 
@@ -152,12 +158,11 @@ export default function AlreadyWithKoc() {
           </div>
         </div>
 
-        {error && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>
-        )}
+        {exportError && <ErrorLine text={exportError} />}
 
-        {/* KPIs */}
-        <div>
+        {/* KPIs: always shown (zeros as 0); "—" until the stats answer, or when it failed */}
+        <div aria-label="Key numbers" aria-busy={statsAnswer.loading}>
+          {statsAnswer.error && <ErrorLine text={`Key numbers: ${apiErrorText(statsAnswer.error)}`} className="mb-3" />}
           <div className={`grid gap-3 ${kpiGridCols(cards.length)}`}>
             {cards.map((c) => (
               <Card key={c.key} label={c.label} value={stats ? c.value : "—"} hint={stats ? c.hint : ""} />
@@ -207,6 +212,7 @@ export default function AlreadyWithKoc() {
             <h2 className="text-sm font-semibold text-gray-900">Leads not added</h2>
             {list && <span className="text-xs text-gray-500">{num(list.total)} in all</span>}
           </div>
+          {listAnswer.error && <ErrorLine text={`Leads: ${apiErrorText(listAnswer.error)}`} className="mx-4 mt-3 sm:mx-6" />}
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="border-y border-gray-100 bg-gray-50/60 text-xs text-gray-500">
@@ -217,7 +223,7 @@ export default function AlreadyWithKoc() {
                 </tr>
               </thead>
               <tbody>
-                {list === null && <SkeletonRows rows={5} cols={7} label="Loading leads" />}
+                {list === null && listAnswer.loading && <SkeletonRows rows={5} cols={7} label="Loading leads" />}
                 {items.map((r) => (
                   <tr key={r.id} className="border-b border-gray-100 last:border-0 align-top">
                     <td className="px-4 py-2.5 sm:px-6">
@@ -234,7 +240,8 @@ export default function AlreadyWithKoc() {
                     <td className="whitespace-nowrap px-4 py-2.5 text-gray-700 sm:px-6">{formatDateTime(r.koc_first_seen_at, "—")}</td>
                   </tr>
                 ))}
-                {!loading && list !== null && items.length === 0 && (
+                {/* From the uploads answer only (the stats don't decide it) */}
+                {!listAnswer.loading && !listAnswer.error && items.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-6 py-10 text-center text-gray-500">No leads were refused for these filters.</td>
                   </tr>
@@ -249,7 +256,7 @@ export default function AlreadyWithKoc() {
               total={list?.total ?? 0}
               onPage={(page) => update({ page })}
               onPageSize={(page_size) => update({ page_size, page: 1 })}
-              disabled={loading}
+              disabled={listAnswer.loading}
             />
           </div>
         </section>

@@ -134,6 +134,27 @@ describe("status card", () => {
     expect(html).toContain('role="alert"');
     expect(renderToString(<StatusCard status={{ enabled: true, api_key_set: true }} />)).toContain("Alerts on");
   });
+  const base = { enabled: true, api_key_set: true, upload_summary_template_id: "1", visit_template_id: "2", vendor_lead_template_id: null, vendor_bulk_template_id: null };
+  test("vendor assignment alerts off: no vendor template rows or warning, one muted line", () => {
+    for (const off of [{ vendor_assignment_alerts_enabled: false }, { vendor_assignment_alerts: false }, { vendor_assignment_alerts: "off" }]) {
+      const html = renderToString(<StatusCard status={{ ...base, ...off }} />).replace(/<!-- -->/g, "");
+      expect(html).toContain("Vendor new-lead alerts: off");
+      expect(html).not.toContain("Vendor: one lead");
+      expect(html).not.toContain("Vendor: several leads");
+      expect(html).not.toContain("KWIKENGAGE_VENDOR_");
+      expect(html).not.toContain('role="alert"');
+      expect(templateRows({ ...base, ...off }).map((r) => r.key)).toEqual(["upload_summary", "visit"]);
+    }
+  });
+  test("on, or not reported: the vendor rows and their warning as before", () => {
+    for (const on of [{}, { vendor_assignment_alerts_enabled: true }]) {
+      const html = renderToString(<StatusCard status={{ ...base, ...on }} />).replace(/<!-- -->/g, "");
+      expect(html).not.toContain("Vendor new-lead alerts: off");
+      expect(html).toContain("Vendor: one lead");
+      expect(html).toContain("Missing (KWIKENGAGE_VENDOR_LEAD_TEMPLATE_ID)");
+      expect(html).toContain('role="alert"');
+    }
+  });
 });
 
 describe("who opens the page", () => {

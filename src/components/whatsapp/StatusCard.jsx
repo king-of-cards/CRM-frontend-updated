@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, CircleOff } from "lucide-react";
-import { goLiveRows, templateRows } from "./whatsappUtils.js";
+import { goLiveRows, templateRows, vendorAssignmentAlertsOff } from "./whatsappUtils.js";
 
 // The settings check (GET /whatsapp-alerts/status, docs sections 20 and 25): alerts on or off,
 // each template id set or missing (a warning naming the setting), and when alerts went live.
@@ -54,6 +54,7 @@ export default function StatusCard({ status, error }) {
               </li>
             ))}
           </ul>
+          {vendorAssignmentAlertsOff(status) && <p className="mt-1.5 text-sm text-gray-400">Vendor new-lead alerts: off</p>}
           {missing.length > 0 && (
             <p role="alert" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900 ring-1 ring-amber-200">
               {missing.map((t) => t.label).join(", ")}: no template id, so {missing.length === 1 ? "this alert isn’t" : "these alerts aren’t"} sent (and a test answers 400).

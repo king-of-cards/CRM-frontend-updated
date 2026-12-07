@@ -45,7 +45,7 @@ import {
 } from "./vendorToKocDashboard.js";
 import { useVendors } from "../components/leads/InlineCrm.jsx";
 import UpdateCounts from "../components/leads/UpdateCounts.jsx";
-import { updateCountsOf } from "../components/leads/updateCounts.js";
+import { updateCountsOf, updateStatusesOf } from "../components/leads/updateCounts.js";
 
 // Vendors → KOC dashboard (GET /analytics/vendor-to-koc), in the style of the KOC → Vendors one.
 // Admins: every card. Vendor logins: what the API returns for them, over their own leads (the
@@ -249,13 +249,13 @@ export default function VendorToKocDashboard({ period, refreshKey, isAdmin }) {
             )}
           </section>
 
-          {/* The 9 Update counts over the period's leads (vendors: their own), adding up to Total
+          {/* The Update cards over the period's leads (vendors: their own), adding up to Total
               leads; each opens the list with that Update and the period */}
           <UpdateCounts
             className="mt-3"
             counts={updateCountsOf(d ? { ...d.kpis, pending: d.kpis?.pending ?? d.pending } : null, d?.kpis?.total ?? d?.received)}
             loading={kpiLoading}
-            actionFor={(key) => ({ to: kocListLink({ update_status: [key] }, period) })}
+            actionFor={(key) => ({ to: kocListLink({ update_status: updateStatusesOf(key) }, period) })}
           />
 
           {/* ── Per vendor (admin): every active vendor (zeros as "—"), inactive ones with leads

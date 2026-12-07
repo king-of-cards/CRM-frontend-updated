@@ -114,14 +114,26 @@ export const VISIT_STATES = {
 export const VISIT_FLOWS = { vendor_to_koc: "Vendor → KOC", dhruva: "Dhruva → KOC" };
 
 // ── Status card (GET /whatsapp-alerts/status) ──
-// Each template id: set (shown) or missing (a warning naming the setting)
+// The vendor assignment (new-lead) alerts are reported as off: vendor_assignment_alerts_enabled
+// false, or vendor_assignment_alerts false / "off". Not reported (older API): on, as before.
+export function vendorAssignmentAlertsOff(status) {
+  const s = status ?? {};
+  const flag = s.vendor_assignment_alerts_enabled ?? s.vendor_assignment_alerts;
+  return flag === false || flag === "off";
+}
+
+// Each template id: set (shown) or missing (a warning naming the setting). The two vendor
+// templates are left out while the vendor assignment alerts are off (the card says so instead).
 export function templateRows(status) {
   const s = status ?? {};
+  const vendorOff = vendorAssignmentAlertsOff(s);
   return [
     { key: "upload_summary", label: "Upload summary", id: s.upload_summary_template_id, setting: "KWIKENGAGE_UPLOAD_SUMMARY_TEMPLATE_ID" },
     { key: "visit", label: "Store visit", id: s.visit_template_id, setting: "KWIKENGAGE_VISIT_TEMPLATE_ID" },
-    { key: "vendor_lead", label: "Vendor: one lead", id: s.vendor_lead_template_id, setting: "KWIKENGAGE_VENDOR_LEAD_TEMPLATE_ID" },
-    { key: "vendor_bulk", label: "Vendor: several leads", id: s.vendor_bulk_template_id, setting: "KWIKENGAGE_VENDOR_BULK_TEMPLATE_ID" },
+    ...(vendorOff ? [] : [
+      { key: "vendor_lead", label: "Vendor: one lead", id: s.vendor_lead_template_id, setting: "KWIKENGAGE_VENDOR_LEAD_TEMPLATE_ID" },
+      { key: "vendor_bulk", label: "Vendor: several leads", id: s.vendor_bulk_template_id, setting: "KWIKENGAGE_VENDOR_BULK_TEMPLATE_ID" },
+    ]),
   ].map((r) => ({ ...r, missing: r.id == null || String(r.id).trim() === "" }));
 }
 

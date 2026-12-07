@@ -41,7 +41,7 @@ import { visibleSources } from "../auth/permissions.js";
 import { aovOf } from "./aov.js";
 import VendorToKocDashboard from "./VendorToKocDashboard.jsx";
 import UpdateCounts from "../components/leads/UpdateCounts.jsx";
-import { UPDATE_COUNTS, updateCountsOf } from "../components/leads/updateCounts.js";
+import { updateCountsOf, updateLabel } from "../components/leads/updateCounts.js";
 const DhruvaLeadsDashboard = lazy(() => import("./DhruvaLeadsDashboard.jsx"));
 const KocToDhruvaDashboard = lazy(() => import("./KocToDhruvaDashboard.jsx"));
 // The charts' code starts downloading with the page (in parallel with its data), not after it
@@ -541,15 +541,14 @@ export default function Dashboard() {
               />}
             </section>
 
-            {/* The 9 Update counts (kpis), adding up to Total leads; each opens that list filtered
-                (several sources: choose one, as for Pending) */}
+            {/* The Update cards (kpis), adding up to Total leads; each (and each Others entry) opens
+                that list filtered (several sources: choose one) */}
             <UpdateCounts
               className="mt-3"
               counts={updateCountsOf(o?.kpis)}
               loading={kpiLoading}
               actionFor={(key) => {
-                const label = UPDATE_COUNTS.find((u) => u.key === key)?.label ?? key;
-                return chooserAction(label, sourceKpiDestinations(o?.outcomes, key, period, shownKeys), single?.[key]);
+                return chooserAction(updateLabel(key), sourceKpiDestinations(o?.outcomes, key, period, shownKeys), single?.[key]);
               }}
             />
 
@@ -624,10 +623,10 @@ export default function Dashboard() {
                   </Link>
 
                   {/* CRM outcomes of the period's leads; each value opens the filtered list */}
-                  {/* Pending · Interested · Converted, then the two amounts (one row of 5 on a wide single tile) */}
-                  <dl className={`mt-3 grid grid-cols-6 gap-x-2 gap-y-2.5 border-t border-gray-100 pt-3 ${shownKeys.length === 1 ? "sm:grid-cols-5" : ""}`}>
+                  {/* The two amounts (Pending / Interested / Converted are the Update cards above) */}
+                  <dl className="mt-3 grid grid-cols-2 gap-x-2 gap-y-2.5 border-t border-gray-100 pt-3">
                     {outcomeCells(o?.outcomes?.[k]).map((c) => (
-                      <div key={c.key} className={`min-w-0 ${c.wide ? "col-span-3" : "col-span-2"} ${shownKeys.length === 1 ? "sm:col-span-1" : ""}`}>
+                      <div key={c.key} className="min-w-0">
                         <dt className="truncate text-[10px] font-semibold uppercase tracking-wider text-gray-400">
                           {c.label}
                         </dt>
