@@ -8,9 +8,10 @@ import StatusCard from "./StatusCard.jsx";
 import TemplatesCard from "./TemplatesCard.jsx";
 import WhatsAppSettings from "../../pages/WhatsAppSettings.jsx";
 import {
-  ALERT_KEYS, branchText, changeLines, contactChanges, contactForm, contactMatches, defaultAlerts, goLiveRows,
+  ALERT_KEYS, alertTypesFor, branchText, changeLines, contactChanges, contactForm, contactMatches, defaultAlerts, goLiveRows,
   KIND_FILTERS, kindLabel, messageSummary, newContactBody, parameterLines, schemaProblems, sortContacts,
   templateChanges, templateRows, templatesByType, TEST_TEMPLATES, testResultText, toggleBlock,
+  LOG_KIND_FILTERS, movesToDhruva, ownerKeyOf, RECIPIENT_TYPES, testContactsFor,
 } from "./whatsappUtils.js";
 
 // WhatsApp settings on the templates and contacts API (docs/API_REFERENCE.md sections 20, 25 and 29)
@@ -24,6 +25,7 @@ const TEMPLATES = [
 const ALL_ON = { upload_summary: true, store_visit: true, vendor_lead: true, vendor_bulk: true };
 const KOC = { id: 1, name: "Asha", phone: "+919845012345", vendor_id: null, vendor_name: null, all_branches: true, branch_ids: [], is_active: true, alerts: { ...ALL_ON, vendor_lead: false, vendor_bulk: false } };
 const RAVI = { id: 2, name: "Ravi", phone: "+919845000000", vendor_id: 9, vendor_name: "Phodeo", all_branches: false, branch_ids: [4, 7], is_active: true, alerts: ALL_ON };
+const DEEPA = { id: 3, name: "Deepa", phone: "+919845011111", owner: "dhruva", vendor_id: null, vendor_name: null, all_branches: true, branch_ids: [], is_active: true, alerts: { ...ALL_ON, vendor_lead: false, vendor_bulk: false } };
 const VENDORS = [
   { vendor_id: 9, vendor_name: "Phodeo", vendor_active: true, paused: true, contacts: 1, active_contacts: 1 },
   { vendor_id: 3, vendor_name: "OHP", vendor_active: true, paused: false, contacts: 0, active_contacts: 0 },
@@ -64,6 +66,8 @@ describe("API calls: paths and bodies", () => {
     await api.testContact(2, "vendor_bulk");
     await api.listVendorAlerts();
     await api.setVendorPaused(9, true);
+    await api.getDhruvaAlerts();
+    await api.setDhruvaPaused(true);
     await api.listMessages({ page: 2, recipientType: "vendor", vendorId: "9", kind: "store_visit" });
     await api.listChangeLog({ kind: "contact", vendorId: "9" });
     await api.listStoreVisitAlerts({ flow: "dhruva" });
@@ -80,6 +84,8 @@ describe("API calls: paths and bodies", () => {
       `POST ${p}/contacts/2/test`,
       `GET ${p}/vendors`,
       `PUT ${p}/vendors/9/paused`,
+      `GET ${p}/dhruva`,
+      `PUT ${p}/dhruva/paused`,
       `GET ${p}/messages`,
       `GET ${p}/log`,
       `GET ${p}/store-visit-alerts`,
@@ -90,8 +96,9 @@ describe("API calls: paths and bodies", () => {
     expect(calls[6].body).toEqual({ alerts: { vendor_bulk: false } });
     expect(calls[8].body).toEqual({ template: "vendor_bulk" });
     expect(calls[10].body).toEqual({ paused: true });
-    expect(calls[11].query).toEqual({ page: "2", page_size: "25", recipient_type: "vendor", vendor_id: "9", kind: "store_visit" });
-    expect(calls[12].query).toEqual({ page: "1", page_size: "25", kind: "contact", vendor_id: "9" });
+    expect(calls[12].body).toEqual({ paused: true });
+    expect(calls[13].query).toEqual({ page: "2", page_size: "25", recipient_type: "vendor", vendor_id: "9", kind: "store_visit" });
+    expect(calls[14].query).toEqual({ page: "1", page_size: "25", kind: "contact", vendor_id: "9" });
     expect(calls.some((c) => /recipients|vendor-numbers|\/numbers|\/alerts$|\/test$/.test(c.path) && !c.path.includes("/contacts/") && !c.path.includes("/templates/"))).toBe(false);
   });
 });
@@ -129,10 +136,13 @@ describe("templates", () => {
 
 describe("recipients", () => {
   test("a new recipient's toggles: KOC → upload summary + store visit; a vendor's → all four", () => {
-    expect(defaultAlerts(null)).toEqual({ upload_summary: true, store_visit: true, vendor_lead: false, vendor_bulk: false });
-    expect(defaultAlerts("9")).toEqual(ALL_ON);
-    const form = { ...contactForm(null), name: " Ravi ", phone: "98450 00000", vendor_id: "9", all_branches: false, branch_ids: ["4"], alerts: ALL_ON };
-    expect(newContactBody(form)).toEqual({ name: "Ravi", phone: "98450 00000", vendor_id: 9, all_branches: false, branch_ids: [4], is_active: true, alerts: ALL_ON });
+    expect(defaultAlerts("koc")).toEqual({ upload_summary: true, store_visit: true, vendor_lead: false, vendor_bulk: false });
+    expect(defaultAlerts("dhruva")).toEqual({ upload_summary: true, store_visit: true, vendor_lead: false, vendor_bulk: false });
+    expect(defaultAlerts("vendor:9")).toEqual(ALL_ON);
+    const form = { ...contactForm(null), name: " Ravi ", phone: "98450 00000", owner: "vendor:9", all_branches: false, branch_ids: ["4"], alerts: ALL_ON };
+    expect(newContactBody(form)).toEqual({ name: "Ravi", phone: "98450 00000", owner: "vendor", vendor_id: 9, all_branches: false, branch_ids: [4], is_active: true, alerts: ALL_ON });
+    expect(newContactBody(contactForm(null))).toMatchObject({ owner: "koc" });
+    expect(newContactBody(contactForm(null))).not.toHaveProperty("vendor_id");
     expect(newContactBody(contactForm(null))).not.toHaveProperty("branch_ids");
   });
   test("edit sends only what changed (only the toggles that changed)", () => {
@@ -140,15 +150,20 @@ describe("recipients", () => {
     expect(contactChanges(RAVI, form)).toEqual({});
     expect(contactChanges(RAVI, { ...form, branch_ids: ["7", "4"] })).toEqual({});
     expect(contactChanges(RAVI, { ...form, alerts: { ...form.alerts, vendor_bulk: false } })).toEqual({ alerts: { vendor_bulk: false } });
-    expect(contactChanges(RAVI, { ...form, vendor_id: "", all_branches: true })).toEqual({ vendor_id: null, all_branches: true });
+    expect(contactChanges(RAVI, { ...form, owner: "koc", all_branches: true })).toEqual({ owner: "koc", all_branches: true });
+    expect(contactChanges(KOC, { ...contactForm(KOC), owner: "vendor:3" })).toEqual({ owner: "vendor", vendor_id: 3 });
     expect(contactChanges(RAVI, { ...form, branch_ids: ["5"] })).toEqual({ branch_ids: [5] });
   });
   test("filters, order and branches", () => {
     expect(contactMatches(KOC, { owner: "koc" })).toBe(true);
     expect(contactMatches(RAVI, { owner: "koc" })).toBe(false);
     expect(contactMatches(RAVI, { owner: "9" })).toBe(true);
+    expect(contactMatches(RAVI, { owner: "vendor:9" })).toBe(true);
+    expect(contactMatches(DEEPA, { owner: "dhruva" })).toBe(true);
+    expect(contactMatches(DEEPA, { owner: "koc" })).toBe(false);
+    expect(contactMatches(KOC, { owner: "dhruva" })).toBe(false);
     expect(contactMatches({ ...RAVI, is_active: false }, { activeOnly: true })).toBe(false);
-    expect(sortContacts([RAVI, KOC]).map((c) => c.id)).toEqual([1, 2]);
+    expect(sortContacts([RAVI, DEEPA, KOC]).map((c) => c.id)).toEqual([1, 3, 2]);
     expect(branchText(KOC, BRANCHES)).toBe("All");
     expect(branchText(RAVI, BRANCHES)).toBe("HSR Layout, Branch #7");
   });
@@ -184,14 +199,61 @@ describe("recipients", () => {
   });
   test("the add form: name, phone, vendor (KOC or a vendor), branches, the four toggles", () => {
     const html = renderToString(<ContactForm vendors={VENDORS} branches={BRANCHES} templates={templatesByType(TEMPLATES)} submitLabel="Add recipient" busyLabel="Adding…" onSubmit={() => {}} onCancel={() => {}} />);
-    for (const text of ["Name", "WhatsApp number", "Vendor", ">KOC<", "Phodeo", "Branches", "All", "Chosen", "Upload summary", "Vendor: several new leads", "(template off)"]) expect(html).toContain(text);
+    for (const text of ["Name", "WhatsApp number", "Owner", ">KOC<", ">Dhruva<", "Phodeo", "Branches", "All", "Chosen", "Upload summary", "Vendor: several new leads", "(template off)"]) expect(html).toContain(text);
+  });
+  test("Dhruva owner: body, owner keys, test menu, vendor toggles never sent on", () => {
+    expect(ownerKeyOf(DEEPA)).toBe("dhruva");
+    expect(ownerKeyOf(KOC)).toBe("koc");
+    expect(ownerKeyOf(RAVI)).toBe("vendor:9");
+    expect(ownerKeyOf({ owner: "vendor", vendor_id: 4 })).toBe("vendor:4");
+    expect(alertTypesFor("dhruva").map((a) => a.key)).toEqual(["upload_summary", "store_visit"]);
+    expect(alertTypesFor("vendor:9")).toHaveLength(4);
+    const form = { ...contactForm(null), name: "Deepa", phone: "98450 11111", owner: "dhruva", alerts: ALL_ON };
+    expect(newContactBody(form)).toEqual({ name: "Deepa", phone: "98450 11111", owner: "dhruva", all_branches: true, is_active: true, alerts: { ...ALL_ON, vendor_lead: false, vendor_bulk: false } });
+    // Moving a vendor contact to Dhruva: the owner only (the API turns the vendor toggles off)
+    const moved = { ...contactForm(RAVI), owner: "dhruva" };
+    expect(movesToDhruva(RAVI, moved)).toBe(true);
+    expect(movesToDhruva(DEEPA, contactForm(DEEPA))).toBe(false);
+    expect(contactChanges(RAVI, moved)).toEqual({ owner: "dhruva" });
+    expect(contactChanges(DEEPA, { ...contactForm(DEEPA), owner: "koc" })).toEqual({ owner: "koc" });
+  });
+  test("templates card test: Dhruva contacts for Upload summary and Store visit, not the vendor templates", () => {
+    expect(testContactsFor("upload_summary", [DEEPA, KOC, RAVI]).map((c) => c.id)).toEqual([3, 1, 2]);
+    expect(testContactsFor("store_visit", [DEEPA, KOC]).map((c) => c.id)).toEqual([3, 1]);
+    expect(testContactsFor("vendor_lead", [DEEPA, KOC, RAVI]).map((c) => c.id)).toEqual([1, 2]);
+    expect(testContactsFor("vendor_bulk", [DEEPA]).map((c) => c.id)).toEqual([]);
+  });
+  test("a Dhruva row: owner Dhruva, vendor toggles as —, Dhruva paused badge", () => {
+    const html = table({ contacts: [DEEPA, KOC], canEdit: true, dhruvaPaused: true });
+    expect(html).toContain(">Dhruva<");
+    expect(html).toContain(">Dhruva paused<");
+    expect(html.match(/>—<\/td>/g)).toHaveLength(2);
+    expect(html).not.toContain("Vendor: new lead alerts for Deepa");
+    expect(html).toContain("Upload summary alerts for Deepa");
+    expect(html).toContain('value="dhruva"');
+    expect(table({ contacts: [DEEPA], canEdit: true })).not.toContain("Dhruva paused");
+  });
+  test("the form for Dhruva: only Upload summary and Store visit", () => {
+    const html = renderToString(<ContactForm initial={contactForm(DEEPA)} vendors={VENDORS} branches={BRANCHES} templates={templatesByType(TEMPLATES)} submitLabel="Save" busyLabel="Saving…" onSubmit={() => {}} />);
+    expect(html).toContain("Upload summary");
+    expect(html).toContain("Store visit");
+    expect(html).not.toContain("Vendor: new lead");
+    expect(html).not.toContain("Vendor: several new leads");
   });
   test("no recipients: an empty state", () => {
     expect(table({ contacts: [], canEdit: true })).toContain("No recipients yet");
   });
 });
 
-describe("vendors: Pause vendor", () => {
+describe("vendors: Pause vendor and Pause Dhruva", () => {
+  test("a Pause Dhruva row on top, paused shown; its load error as returned", () => {
+    const html = renderToString(<VendorPauses vendors={VENDORS} dhruva={{ paused: true, contacts: 2, active_contacts: 1 }} canEdit onPause={() => {}} onPauseDhruva={() => {}} />);
+    expect(html).toMatch(/aria-checked="true"[^>]*aria-label="Pause Dhruva"/);
+    expect(html.indexOf("Pause Dhruva")).toBeLessThan(html.indexOf("Pause Phodeo"));
+    const off = renderToString(<VendorPauses vendors={VENDORS} dhruva={{ paused: false, contacts: 2, active_contacts: 1 }} canEdit onPause={() => {}} onPauseDhruva={() => {}} />).replace(/<!-- -->/g, "");
+    expect(off).toContain("1 of 2 contacts active");
+    expect(renderToString(<VendorPauses vendors={VENDORS} dhruvaError="Forbidden" canEdit onPause={() => {}} />)).toContain("Forbidden");
+  });
   test("a switch per vendor, paused shown; view-only disabled", () => {
     const html = renderToString(<VendorPauses vendors={VENDORS} canEdit onPause={() => {}} />);
     expect(html).toContain("Pause Phodeo");
@@ -222,6 +284,12 @@ describe("texts", () => {
       .toEqual(["Vendor: new lead id: — → 77"]);
     expect(changeLines({ kind: "template", action: "resumed", before: { alert_type: "store_visit", enabled: false }, after: { alert_type: "store_visit", enabled: true } })).toEqual(["Store visit: Off → On"]);
     expect(changeLines({ kind: "vendor_paused", action: "paused", before: { paused: false }, after: { paused: true } })).toEqual(["Paused: No → Yes"]);
+    expect(changeLines({ kind: "dhruva_paused", action: "unpaused", before: { paused: true }, after: { paused: false } })).toEqual(["Paused: Yes → No"]);
+    expect(changeLines({ kind: "contact", action: "edited", before: { ...before, owner: "vendor", vendor_id: 9 }, after: { ...before, owner: "dhruva", vendor_id: null } }, name)).toEqual(["Owner: Phodeo → Dhruva"]);
+    // Older rows have no owner: KOC before, owner "koc" after is no move
+    expect(changeLines({ kind: "contact", action: "edited", before, after: { ...before, owner: "koc", name: "Ravi K" } })).toEqual(["Name: Ravi → Ravi K"]);
+    expect(LOG_KIND_FILTERS.map((k) => k.value)).toContain("dhruva_paused");
+    expect(RECIPIENT_TYPES.map((r) => r.value)).toEqual(["admin", "dhruva", "vendor"]);
     expect(changeLines({ kind: "contact", action: "test", after: { ...before, template: "vendor_bulk", status: "failed", error: "Template not approved" } }))
       .toEqual(["Ravi, +919845012345 · Vendor: several new leads · failed · Template not approved"]);
     expect(changeLines({ kind: "vendor_alerts", action: "alerts_off", before: { alerts_enabled: true }, after: { alerts_enabled: false } })).toEqual(["Alerts: On → Off"]);
@@ -236,12 +304,14 @@ describe("texts", () => {
 });
 
 describe("status card", () => {
-  const base = { enabled: true, api_key_set: true, templates: TEMPLATES, active_koc_contacts: 2, active_vendor_contacts: 5, vendors_paused: 1 };
+  const base = { enabled: true, api_key_set: true, templates: TEMPLATES, active_koc_contacts: 2, active_dhruva_contacts: 1, active_vendor_contacts: 5, vendors_paused: 1 };
   test("templates from /status, contact counts", () => {
     expect(templateRows(base).map((r) => [r.key, r.state])).toEqual([["upload_summary", "ready"], ["store_visit", "ready"], ["vendor_lead", "off"], ["vendor_bulk", "off"]]);
     const html = renderToString(<StatusCard status={base} />).replace(/<!-- -->/g, "");
     expect(html).toContain("Alerts on");
-    expect(html).toContain("2 KOC contacts on · 5 vendor contacts on · 1 vendors paused");
+    expect(html).toContain("2 KOC contacts on · 1 Dhruva contacts on · 5 vendor contacts on · 1 vendors paused");
+    expect(html).not.toContain("Dhruva paused");
+    expect(renderToString(<StatusCard status={{ ...base, dhruva_paused: true }} />).replace(/<!-- -->/g, "")).toContain("1 vendors paused · Dhruva paused");
     expect(renderToString(<StatusCard status={{ ...base, enabled: false }} />)).toContain("Alerts off");
   });
   test("vendor new-lead alerts off: no vendor template rows, one muted line", () => {

@@ -10,7 +10,8 @@ const enc = encodeURIComponent;
 const BASE = "/whatsapp-alerts";
 
 // GET /status -> { schema_problems, enabled, api_key_set, phone_format, worker_seconds, templates,
-// active_koc_contacts, active_vendor_contacts, vendors_paused, contacts_not_moved, pending_messages,
+// active_koc_contacts, active_dhruva_contacts, active_vendor_contacts, vendors_paused, dhruva_paused,
+// contacts_not_moved, pending_messages,
 // failed_messages, store_visit_alerts_started, store_visit_days, vendor_assignment_alerts_enabled,
 // vendor_templates_required, vendor_scan_seconds, vendor_new_lead_days, vendor_alerts_started }
 export function getAlertStatus() {
@@ -35,8 +36,8 @@ export function testTemplate(alertType, contactId) {
 }
 
 // ── Contacts (the recipients): KOC (vendor_id null) and vendors' ──
-// GET /contacts?vendor_id=&koc=true|false&active=true|false -> [{ id, name, phone, vendor_id,
-// vendor_name, all_branches, branch_ids, is_active, alerts: { upload_summary, store_visit,
+// GET /contacts?vendor_id=&koc=true|false&active=true|false -> [{ id, name, phone, owner (koc /
+// dhruva / vendor), vendor_id, vendor_name, all_branches, branch_ids, is_active, alerts: { upload_summary, store_visit,
 // vendor_lead, vendor_bulk }, created_at, updated_at }]
 export function listContacts({ vendorId, koc, active } = {}) {
   return apiRequest(`${BASE}/contacts`, { query: { vendor_id: vendorId, koc, active }, reuseMs: 0 });
@@ -72,6 +73,17 @@ export function listVendorAlerts() {
 // PUT { paused }: none of the vendor's contacts gets alerts while paused (toggles are kept)
 export function setVendorPaused(vendorId, paused) {
   return apiRequest(`${BASE}/vendors/${enc(vendorId)}/paused`, { method: "PUT", body: { paused } });
+}
+
+// ── Dhruva (an owner like a vendor) ──
+// GET /dhruva -> { paused, contacts, active_contacts }
+export function getDhruvaAlerts() {
+  return apiRequest(`${BASE}/dhruva`, { reuseMs: 0 });
+}
+
+// PUT { paused }: none of Dhruva's contacts gets alerts while paused (KOC contacts still do)
+export function setDhruvaPaused(paused) {
+  return apiRequest(`${BASE}/dhruva/paused`, { method: "PUT", body: { paused } });
 }
 
 // ── Logs ──

@@ -34,9 +34,10 @@ export const KIND_FILTERS = [
   { value: "vendor_assigned", label: "Vendor assigned" },
   { value: "vendor_assigned_bulk", label: "Vendor assigned (several leads)" },
 ];
-// recipient_type: admin = a KOC contact, vendor = a vendor's contact
+// recipient_type: admin = a KOC contact, dhruva = a Dhruva contact, vendor = a vendor's contact
 export const RECIPIENT_TYPES = [
   { value: "admin", label: "KOC contacts" },
+  { value: "dhruva", label: "Dhruva contacts" },
   { value: "vendor", label: "Vendor contacts" },
 ];
 
@@ -103,75 +104,121 @@ export function parameterLines(parameters) {
 }
 
 // ── Contacts ──
-// The toggles a new contact gets when none are chosen (the API's defaults): KOC → upload summary
-// and store visit; a vendor's → all four
-export function defaultAlerts(vendorId) {
-  const vendor = vendorId != null && vendorId !== "";
+// Owners (section 29): KOC, Dhruva or a vendor. In forms and filters one key: "koc", "dhruva" or
+// "vendor:<id>". Contacts from before the owner field: KOC when vendor_id is null, else a vendor.
+export const VENDOR_ALERT_KEYS = ["vendor_lead", "vendor_bulk"];
+export const isVendorAlert = (key) => VENDOR_ALERT_KEYS.includes(key);
+
+export function ownerKeyOf(contact) {
+  const owner = contact?.owner ?? (contact?.vendor_id == null ? "koc" : "vendor");
+  return owner === "vendor" ? `vendor:${contact?.vendor_id}` : owner;
+}
+export const isDhruva = (contactOrKey) => (typeof contactOrKey === "string" ? contactOrKey : ownerKeyOf(contactOrKey)) === "dhruva";
+const vendorIdOfKey = (key) => (String(key ?? "").startsWith("vendor:") ? String(key).slice(7) : null);
+
+// The alert types an owner can get: Dhruva never gets the two vendor ones
+export const alertTypesFor = (ownerKey) => (ownerKey === "dhruva" ? ALERT_TYPES.filter((a) => !isVendorAlert(a.key)) : ALERT_TYPES);
+
+// A template's test send: Dhruva contacts only for upload summary and store visit (else 422)
+export const testContactsFor = (alertType, contacts) =>
+  isVendorAlert(alertType) ? (contacts ?? []).filter((c) => !isDhruva(c)) : (contacts ?? []);
+
+// "KOC", "Dhruva" or the vendor's name
+export function ownerLabel(contact, vendorName) {
+  const key = ownerKeyOf(contact);
+  if (key === "koc") return "KOC";
+  if (key === "dhruva") return "Dhruva";
+  return contact?.vendor_name ?? vendorName?.(contact?.vendor_id) ?? `Vendor #${contact?.vendor_id}`;
+}
+
+// The toggles a new contact gets when none are chosen (the API's defaults): KOC and Dhruva →
+// upload summary and store visit; a vendor's → all four
+export function defaultAlerts(ownerKey) {
+  const vendor = vendorIdOfKey(ownerKey) != null;
   return { upload_summary: true, store_visit: true, vendor_lead: vendor, vendor_bulk: vendor };
 }
 
-// The add / edit form of a contact (vendor_id "" = KOC; branch ids as strings)
+// The add / edit form of a contact (owner as a key; branch ids as strings)
 export function contactForm(contact) {
   const c = contact ?? {};
+  const owner = contact ? ownerKeyOf(c) : "koc";
   return {
     name: c.name ?? "",
     phone: c.phone ?? "",
-    vendor_id: c.vendor_id == null ? "" : String(c.vendor_id),
+    owner,
     all_branches: c.all_branches ?? true,
     branch_ids: (c.branch_ids ?? []).map(String),
     is_active: c.is_active ?? true,
-    alerts: { ...defaultAlerts(c.vendor_id), ...(c.alerts ?? {}) },
+    alerts: { ...defaultAlerts(owner), ...(c.alerts ?? {}) },
   };
 }
 
 const idValue = (v) => (/^\d+$/.test(String(v)) ? Number(v) : v);
+
+// The owner as the API takes it: { owner: "koc" }, { owner: "dhruva" } or { owner: "vendor", vendor_id }
+export function ownerBody(ownerKey) {
+  const vendorId = vendorIdOfKey(ownerKey);
+  if (vendorId != null) return { owner: "vendor", vendor_id: idValue(vendorId) };
+  return { owner: ownerKey === "dhruva" ? "dhruva" : "koc" };
+}
+
+// The toggles to send: a Dhruva contact's vendor ones are always off (on = 422)
+const formAlerts = (form) =>
+  Object.fromEntries(ALERT_KEYS.map((k) => [k, form.owner === "dhruva" && isVendorAlert(k) ? false : Boolean(form.alerts?.[k])]));
 
 // POST /contacts body from the form
 export function newContactBody(form) {
   const body = {
     name: form.name.trim(),
     phone: form.phone.trim(),
-    vendor_id: form.vendor_id === "" ? null : idValue(form.vendor_id),
+    ...ownerBody(form.owner),
     all_branches: Boolean(form.all_branches),
     is_active: Boolean(form.is_active),
-    alerts: Object.fromEntries(ALERT_KEYS.map((k) => [k, Boolean(form.alerts?.[k])])),
+    alerts: formAlerts(form),
   };
   if (!body.all_branches) body.branch_ids = form.branch_ids.map(idValue);
   return body;
 }
 
-// PATCH /contacts/{id}: only the fields that changed (in alerts, only the toggles that changed)
+// The contact moves to Dhruva with this form (the confirm before saving)
+export const movesToDhruva = (contact, form) => form?.owner === "dhruva" && ownerKeyOf(contact) !== "dhruva";
+
+// PATCH /contacts/{id}: only the fields that changed (in alerts, only the toggles that changed).
+// Moved to Dhruva: the API turns its vendor toggles off itself, so they aren't sent.
 export function contactChanges(contact, form) {
   const before = contactForm(contact);
   const next = newContactBody(form);
   const changes = {};
   if (next.name !== before.name) changes.name = next.name;
   if (next.phone !== before.phone) changes.phone = next.phone;
-  if (form.vendor_id !== before.vendor_id) changes.vendor_id = next.vendor_id;
+  if (form.owner !== before.owner) Object.assign(changes, ownerBody(form.owner));
   if (next.all_branches !== before.all_branches) changes.all_branches = next.all_branches;
   const sameBranches = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
   if (!next.all_branches && !sameBranches(form.branch_ids.map(String), before.branch_ids)) changes.branch_ids = next.branch_ids;
   if (next.is_active !== before.is_active) changes.is_active = next.is_active;
-  const alerts = Object.fromEntries(ALERT_KEYS.filter((k) => next.alerts[k] !== Boolean(before.alerts[k])).map((k) => [k, next.alerts[k]]));
+  const keys = alertTypesFor(form.owner).map((a) => a.key);
+  const alerts = Object.fromEntries(keys.filter((k) => next.alerts[k] !== Boolean(before.alerts[k])).map((k) => [k, next.alerts[k]]));
   if (Object.keys(alerts).length) changes.alerts = alerts;
   return changes;
 }
 
-// The filters on the loaded list: owner "" = all, "koc", or a vendor id; activeOnly
+// The filters on the loaded list: owner "" = all, "koc", "dhruva", "vendor:<id>" (or a bare vendor
+// id); activeOnly
 export function contactMatches(contact, { owner = "", activeOnly = false } = {}) {
   if (activeOnly && !contact.is_active) return false;
-  if (owner === "koc") return contact.vendor_id == null;
-  if (owner) return String(contact.vendor_id) === String(owner);
-  return true;
+  if (!owner) return true;
+  const key = ownerKeyOf(contact);
+  if (owner === "koc" || owner === "dhruva" || String(owner).startsWith("vendor:")) return key === owner;
+  return key === `vendor:${owner}`;
 }
 
-// KOC contacts first, then by vendor; each by name (as the API sorts)
+// KOC contacts first, then Dhruva's, then by vendor; each by name (as the API sorts)
 export function sortContacts(list) {
-  return [...(list ?? [])].sort((a, b) => {
-    const ka = a.vendor_id == null ? "" : String(a.vendor_name ?? a.vendor_id);
-    const kb = b.vendor_id == null ? "" : String(b.vendor_name ?? b.vendor_id);
-    return ka.localeCompare(kb) || String(a.name ?? "").localeCompare(String(b.name ?? ""));
-  });
+  const rank = (c) => ({ koc: 0, dhruva: 1 })[ownerKeyOf(c)] ?? 2;
+  const vendorKey = (c) => (rank(c) === 2 ? String(c.vendor_name ?? c.vendor_id) : "");
+  return [...(list ?? [])].sort(
+    (a, b) => rank(a) - rank(b) || vendorKey(a).localeCompare(vendorKey(b)) || String(a.name ?? "").localeCompare(String(b.name ?? "")),
+  );
 }
 
 // "All" or the branch names ("Branch #7" when the Branches list isn't available)
@@ -193,6 +240,7 @@ const LOG_KINDS = {
   contact: "Recipient",
   template: "Template",
   vendor_paused: "Vendor pause",
+  dhruva_paused: "Dhruva pause",
   admin_number: "Admin number (old)",
   vendor_number: "Vendor number (old)",
   vendor_alerts: "Vendor alerts (old)",
@@ -209,7 +257,11 @@ const onOff = (v) => (v ? "On" : "Off");
 const show = (v) => (v == null || v === "" ? "—" : String(v));
 const templateLabel = (t) => alertLabel(t === "visit" ? "store_visit" : t);
 const branchesOf = (x) => (x?.all_branches !== false ? "All" : (x?.branch_ids ?? []).map((id) => `#${id}`).join(", ") || "None");
-const ownerOf = (x, vendorName) => (x?.vendor_id == null ? "KOC" : (vendorName?.(x.vendor_id) ?? `Vendor #${x.vendor_id}`));
+const ownerOf = (x, vendorName) => {
+  const key = ownerKeyOf(x);
+  if (key === "koc" || key === "dhruva") return key === "koc" ? "KOC" : "Dhruva";
+  return vendorName?.(x.vendor_id) ?? `Vendor #${x.vendor_id}`;
+};
 
 // What changed, as lines "Name: Ravi → Ravi K" (or one line describing the contact / the result).
 // vendorName(id) names a vendor (for a contact moved between owners).
@@ -228,7 +280,7 @@ export function changeLines(entry, vendorName) {
     if (Boolean(before?.enabled) !== Boolean(after?.enabled)) lines.push(`On: ${onOff(before?.enabled)} → ${onOff(after?.enabled)}`);
     return lines.length ? lines : [alertLabel(t?.alert_type)];
   }
-  if (entry?.kind === "vendor_paused") return [`Paused: ${before?.paused ? "Yes" : "No"} → ${after?.paused ? "Yes" : "No"}`];
+  if (entry?.kind === "vendor_paused" || entry?.kind === "dhruva_paused") return [`Paused: ${before?.paused ? "Yes" : "No"} → ${after?.paused ? "Yes" : "No"}`];
   switch (entry?.action) {
     case "added":
       return [`${number(after)}${after?.is_active === false ? " (paused)" : ""}`];
@@ -249,7 +301,7 @@ export function changeLines(entry, vendorName) {
       const lines = [];
       if (before?.name !== after?.name) lines.push(`Name: ${show(before?.name)} → ${show(after?.name)}`);
       if (before?.phone !== after?.phone) lines.push(`Phone: ${show(before?.phone)} → ${show(after?.phone)}`);
-      if (after && "vendor_id" in after && before?.vendor_id !== after.vendor_id) {
+      if (after && ("vendor_id" in after || "owner" in after) && ownerOf(before, vendorName) !== ownerOf(after, vendorName)) {
         lines.push(`Owner: ${ownerOf(before, vendorName)} → ${ownerOf(after, vendorName)}`);
       }
       if (after && ("all_branches" in after || "branch_ids" in after) && branchesOf(before) !== branchesOf(after)) {

@@ -117,7 +117,7 @@ export default function MessageLog({ vendors = [], canEdit = false }) {
                     <td className="px-4 py-2.5">
                       <p className="font-medium text-gray-900">{m.recipient_name}</p>
                       <p className="text-xs tabular-nums text-gray-500">{m.to_phone}</p>
-                      <p className="text-[11px] text-gray-400">{m.recipient_type === "vendor" ? `Vendor${vendor ? `: ${vendor}` : ""}` : "KOC"}</p>
+                      <p className="text-[11px] text-gray-400">{m.recipient_type === "vendor" ? `Vendor${vendor ? `: ${vendor}` : ""}` : m.recipient_type === "dhruva" ? "Dhruva" : "KOC"}</p>
                     </td>
                     <td className="px-4 py-2.5">
                       <p className="text-gray-900">{kindLabel(m.kind)}</p>

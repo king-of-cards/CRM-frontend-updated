@@ -4,15 +4,17 @@ import { apiErrorText } from "../../api/errors.js";
 import MultiSelect from "../leads/MultiSelect.jsx";
 import { ErrorText, inputClass, primaryBtn, smallBtn, Switch } from "./Controls.jsx";
 import {
-  ALERT_TYPES, branchText, contactChanges, contactForm, contactMatches, defaultAlerts, newContactBody,
-  testResultText, toggleBlock,
+  ALERT_TYPES, alertTypesFor, branchText, contactChanges, contactForm, contactMatches, defaultAlerts, isVendorAlert,
+  movesToDhruva, newContactBody, ownerKeyOf, ownerLabel, testResultText, toggleBlock,
 } from "./whatsappUtils.js";
 
-// Recipients (docs section 29: contacts), as a matrix: who (name, phone), KOC or a vendor, branches,
-// Active / Paused, one toggle per alert type (disabled while its template is off), Test, Edit, Delete.
-// "Add recipient" on top; filters: KOC / a vendor / all, active only. Errors as returned (409: its
-// owner already has the number; 422: bad number, unknown vendor or branch, no branch).
-//   contacts: GET /contacts; vendors: GET /vendors (names, paused); branches: GET /branches (may be [])
+// Recipients (docs section 29: contacts), as a matrix: who (name, phone), the owner (KOC, Dhruva or
+// a vendor), branches, Active / Paused, one toggle per alert type (disabled while its template is
+// off; "—" for the vendor ones of a Dhruva contact), Test, Edit, Delete. "Add recipient" on top;
+// filters: KOC / Dhruva / a vendor / all, active only. Errors as returned (409: its owner already
+// has the number; 422: bad number, unknown vendor or branch, no branch, a vendor toggle for Dhruva).
+//   contacts: GET /contacts; vendors: GET /vendors (names, paused); dhruvaPaused: GET /dhruva's paused
+//   branches: GET /branches (may be [])
 //   templates: { alert_type: template }; canEdit: admins
 //   onAdd(body), onUpdate(contact, changes), onRemove(contact): the API's promise (the parent updates
 //   its list); onTest(contact, template) -> the message
@@ -20,7 +22,9 @@ import {
 const th = "whitespace-nowrap px-3 py-2.5 text-left text-xs font-medium text-gray-500";
 const td = "px-3 py-2.5 align-top";
 
-export default function RecipientsTable({ contacts, error, vendors = [], branches = [], templates = {}, canEdit, onAdd, onUpdate, onRemove, onTest }) {
+export default function RecipientsTable({
+  contacts, error, vendors = [], dhruvaPaused = false, branches = [], templates = {}, canEdit, onAdd, onUpdate, onRemove, onTest,
+}) {
   const [filter, setFilter] = useState({ owner: "", activeOnly: false });
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null); // contact id
@@ -55,7 +59,7 @@ export default function RecipientsTable({ contacts, error, vendors = [], branche
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-gray-900">Recipients</h2>
           <p className="mt-0.5 text-sm text-gray-500">
-            KOC contacts get alerts about every vendor and Dhruva; a vendor’s contacts only about their vendor. Store visits and Spin leads go only to the contacts of that branch.
+            KOC contacts get alerts about every vendor and Dhruva; Dhruva’s contacts only Dhruva’s upload summaries and store visits; a vendor’s contacts only about their vendor. Store visits and Spin leads go only to the contacts of that branch.
           </p>
         </div>
         {canEdit && !adding && (
@@ -91,10 +95,7 @@ export default function RecipientsTable({ contacts, error, vendors = [], branche
               className="min-h-9 max-w-[14rem] rounded-lg border border-gray-200 bg-white px-2 text-sm text-gray-800"
             >
               <option value="">All</option>
-              <option value="koc">KOC</option>
-              {vendors.map((v) => (
-                <option key={v.vendor_id} value={String(v.vendor_id)}>{v.vendor_name}</option>
-              ))}
+              <OwnerOptions vendors={vendors} />
             </select>
           </label>
           <label className="flex items-center gap-2 text-xs font-medium text-gray-600">
@@ -129,8 +130,11 @@ export default function RecipientsTable({ contacts, error, vendors = [], branche
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {shown.map((c) => {
-                  const vendorPaused = c.vendor_id != null && pausedVendor.has(String(c.vendor_id));
-                  const off = !c.is_active || vendorPaused;
+                  const ownerKey = ownerKeyOf(c);
+                  const ownerPaused =
+                    ownerKey === "dhruva" ? (dhruvaPaused ? "Dhruva" : null)
+                    : ownerKey !== "koc" && pausedVendor.has(String(c.vendor_id)) ? "Vendor" : null;
+                  const off = !c.is_active || Boolean(ownerPaused);
                   if (editing === c.id) {
                     return (
                       <tr key={c.id}>
@@ -144,6 +148,10 @@ export default function RecipientsTable({ contacts, error, vendors = [], branche
                             busyLabel="Saving…"
                             onCancel={() => setEditing(null)}
                             onSubmit={async (form) => {
+                              if (
+                                movesToDhruva(c, form) &&
+                                !window.confirm(`Move ${c.name} to Dhruva? Its “Vendor: new lead” and “Vendor: several new leads” alerts are turned off; Dhruva contacts get only Dhruva’s upload summaries and store visits.`)
+                              ) return;
                               const changes = contactChanges(c, form);
                               if (Object.keys(changes).length) await onUpdate(c, changes);
                               setEditing(null);
@@ -158,8 +166,9 @@ export default function RecipientsTable({ contacts, error, vendors = [], branche
                       key={c.id}
                       contact={c}
                       off={off}
-                      vendorPaused={vendorPaused}
-                      vendorLabel={c.vendor_id == null ? "KOC" : (c.vendor_name ?? vendorName(c.vendor_id) ?? `Vendor #${c.vendor_id}`)}
+                      ownerKey={ownerKey}
+                      ownerPaused={ownerPaused}
+                      vendorLabel={ownerLabel(c, vendorName)}
                       branchLabel={branchText(c, branches)}
                       templates={templates}
                       canEdit={canEdit}
@@ -189,9 +198,10 @@ export default function RecipientsTable({ contacts, error, vendors = [], branche
 }
 
 function ContactRow({
-  contact: c, off, vendorPaused, vendorLabel, branchLabel, templates, canEdit, busy, error, testing, colCount,
+  contact: c, off, ownerKey, ownerPaused, vendorLabel, branchLabel, templates, canEdit, busy, error, testing, colCount,
   onToggleActive, onToggleAlert, onTestOpen, onTest, onEdit, onRemove,
 }) {
+  const dhruva = ownerKey === "dhruva";
   return (
     <>
       <tr className={off ? "bg-gray-50/50" : ""}>
@@ -201,9 +211,12 @@ function ContactRow({
         </td>
         <td className={td}>
           <p className="text-gray-800">{vendorLabel}</p>
-          {vendorPaused && (
-            <span className="mt-0.5 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200" title="This vendor is paused: its contacts get no alerts until it is unpaused">
-              Vendor paused
+          {ownerPaused && (
+            <span
+              className="mt-0.5 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200"
+              title={`${ownerPaused === "Dhruva" ? "Dhruva" : "This vendor"} is paused: its contacts get no alerts until it is unpaused`}
+            >
+              {`${ownerPaused} paused`}
             </span>
           )}
         </td>
@@ -215,6 +228,11 @@ function ContactRow({
           </span>
         </td>
         {ALERT_TYPES.map((a) => {
+          if (dhruva && isVendorAlert(a.key)) {
+            return (
+              <td key={a.key} className={`${td} text-center text-gray-300`} title="Dhruva contacts never get vendor alerts">—</td>
+            );
+          }
           const block = toggleBlock(templates[a.key]);
           return (
             <td key={a.key} className={`${td} text-center`}>
@@ -251,7 +269,7 @@ function ContactRow({
         <tr>
           <td colSpan={colCount} className="px-3 pb-2.5">
             <ErrorText>{error}</ErrorText>
-            {testing && <ContactTest onTest={onTest} />}
+            {testing && <ContactTest types={alertTypesFor(ownerKey)} onTest={onTest} />}
           </td>
         </tr>
       )}
@@ -259,8 +277,9 @@ function ContactRow({
   );
 }
 
-function ContactTest({ onTest }) {
-  const [template, setTemplate] = useState(ALERT_TYPES[0].key);
+// types: the templates this contact can get (Dhruva: upload summary and store visit only)
+function ContactTest({ types = ALERT_TYPES, onTest }) {
+  const [template, setTemplate] = useState(types[0].key);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
   async function send() {
@@ -279,7 +298,7 @@ function ContactTest({ onTest }) {
       <label className="flex items-center gap-2 text-xs font-medium text-gray-700">
         Template
         <select value={template} onChange={(e) => setTemplate(e.target.value)} className="min-h-9 rounded-lg border border-gray-200 bg-white px-2 text-sm">
-          {ALERT_TYPES.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}
+          {types.map((a) => <option key={a.key} value={a.key}>{a.label}</option>)}
         </select>
       </label>
       <button type="button" onClick={send} disabled={busy} className={`${smallBtn} bg-brand-600 text-white ring-brand-600 hover:bg-brand-700`}>
@@ -291,8 +310,22 @@ function ContactTest({ onTest }) {
   );
 }
 
-// Add / edit a recipient: name, phone, KOC or a vendor, branches (all or chosen), alert toggles.
-// A new recipient's toggles follow the owner (the API's defaults) until one is changed by hand.
+// The owner choices (values as ownerKeyOf): KOC, Dhruva, each vendor
+function OwnerOptions({ vendors }) {
+  return (
+    <>
+      <option value="koc">KOC</option>
+      <option value="dhruva">Dhruva</option>
+      {vendors.map((v) => (
+        <option key={v.vendor_id} value={`vendor:${v.vendor_id}`}>{v.vendor_name}</option>
+      ))}
+    </>
+  );
+}
+
+// Add / edit a recipient: name, phone, owner (KOC, Dhruva or a vendor), branches (all or chosen),
+// alert toggles (Dhruva: the vendor ones hidden). A new recipient's toggles follow the owner (the
+// API's defaults) until one is changed by hand.
 export function ContactForm({ initial, vendors, branches, templates, submitLabel, busyLabel, onSubmit, onCancel }) {
   const [form, setForm] = useState(() => initial ?? contactForm(null));
   const [alertsTouched, setAlertsTouched] = useState(Boolean(initial));
@@ -328,16 +361,17 @@ export function ContactForm({ initial, vendors, branches, templates, submitLabel
           <input className={`${inputClass} mt-1`} value={form.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="98450 12345" inputMode="tel" required />
         </label>
         <label className="min-w-36 text-xs font-medium text-gray-700">
-          Vendor
+          Owner
           <select
             className={`${inputClass} mt-1`}
-            value={form.vendor_id}
-            onChange={(e) => set({ vendor_id: e.target.value, ...(alertsTouched ? {} : { alerts: defaultAlerts(e.target.value) }) })}
+            value={form.owner}
+            onChange={(e) => set({ owner: e.target.value, ...(alertsTouched ? {} : { alerts: defaultAlerts(e.target.value) }) })}
           >
-            <option value="">KOC</option>
-            {vendors.map((v) => (
-              <option key={v.vendor_id} value={String(v.vendor_id)}>{v.vendor_name}</option>
-            ))}
+            <OwnerOptions vendors={vendors} />
+            {/* An owner not in the vendors list (e.g. it couldn't be read) stays choosable */}
+            {form.owner.startsWith("vendor:") && !vendors.some((v) => `vendor:${v.vendor_id}` === form.owner) && (
+              <option value={form.owner}>Vendor #{form.owner.slice(7)}</option>
+            )}
           </select>
         </label>
       </div>
@@ -360,7 +394,7 @@ export function ContactForm({ initial, vendors, branches, templates, submitLabel
 
       <fieldset className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
         <legend className="mb-1 text-xs font-medium text-gray-700">Alerts</legend>
-        {ALERT_TYPES.map((a) => {
+        {alertTypesFor(form.owner).map((a) => {
           const block = toggleBlock(templates[a.key]);
           return (
             <label key={a.key} className="flex items-center gap-1.5 text-sm text-gray-700" title={block ?? undefined}>
@@ -389,55 +423,73 @@ export function ContactForm({ initial, vendors, branches, templates, submitLabel
   );
 }
 
-// Vendors: "Pause vendor" per vendor (with a confirm). Paused: none of its contacts gets any alert;
-// their toggles are kept; KOC contacts still get its alerts.
-export function VendorPauses({ vendors, error, canEdit, onPause }) {
+// Vendors and Dhruva: "Pause Dhruva" and "Pause vendor" per vendor (with a confirm). Paused: none of
+// its contacts gets any alert; their toggles are kept; KOC contacts still get its alerts.
+//   vendors: GET /vendors; dhruva: GET /dhruva ({ paused, contacts, active_contacts }, null while loading)
+//   onPause(vendor, paused), onPauseDhruva(paused): the API's promise
+export function VendorPauses({ vendors, error, dhruva = null, dhruvaError = "", canEdit, onPause, onPauseDhruva }) {
   const [busy, setBusy] = useState({});
   const [rowError, setRowError] = useState(null); // { id, text }
-  async function toggle(v) {
-    const next = !v.paused;
+  async function toggle(row) {
+    const next = !row.paused;
     const question = next
-      ? `Pause ${v.vendor_name}? None of its contacts will get any WhatsApp alert (their toggles are kept); KOC contacts still get its alerts. Alerts missed meanwhile are not sent later.`
-      : `Unpause ${v.vendor_name}? Its contacts get alerts again, with their toggles as they are.`;
+      ? `Pause ${row.name}? None of its contacts will get any WhatsApp alert (their toggles are kept); KOC contacts still get ${row.name}’s alerts. Alerts missed meanwhile are not sent later.`
+      : `Unpause ${row.name}? Its contacts get alerts again, with their toggles as they are.`;
     if (!window.confirm(question)) return;
-    setBusy((b) => ({ ...b, [v.vendor_id]: true }));
+    setBusy((b) => ({ ...b, [row.id]: true }));
     setRowError(null);
     try {
-      await onPause(v, next);
+      await row.pause(next);
     } catch (err) {
-      setRowError({ id: v.vendor_id, text: apiErrorText(err) });
+      setRowError({ id: row.id, text: apiErrorText(err) });
     } finally {
-      setBusy((b) => ({ ...b, [v.vendor_id]: false }));
+      setBusy((b) => ({ ...b, [row.id]: false }));
     }
   }
+  const rows = [
+    ...(dhruva
+      ? [{ id: "dhruva", name: "Dhruva", switchText: "Pause Dhruva", ...dhruva, pause: (paused) => onPauseDhruva(paused) }]
+      : []),
+    ...(vendors ?? []).map((v) => ({
+      id: `vendor:${v.vendor_id}`,
+      name: v.vendor_name,
+      switchText: "Pause vendor",
+      inactive: v.vendor_active === false,
+      paused: v.paused,
+      contacts: v.contacts,
+      active_contacts: v.active_contacts,
+      pause: (paused) => onPause(v, paused),
+    })),
+  ];
   return (
     <section className="mt-4 rounded-2xl bg-white ring-1 ring-gray-100 shadow-sm shadow-gray-200/60" aria-label="Vendors">
       <div className="px-4 pt-4 sm:px-6 sm:pt-5">
-        <h2 className="text-base font-semibold text-gray-900">Vendors</h2>
-        <p className="mt-0.5 text-sm text-gray-500">Pause a vendor to stop every alert to its contacts at once.</p>
+        <h2 className="text-base font-semibold text-gray-900">Vendors and Dhruva</h2>
+        <p className="mt-0.5 text-sm text-gray-500">Pause Dhruva or a vendor to stop every alert to its contacts at once.</p>
       </div>
       <div className="px-4 pb-5 pt-3 sm:px-6">
+        {dhruvaError && <p role="alert" className="text-sm text-red-600">Couldn’t load Dhruva’s settings: {dhruvaError}</p>}
         {error && <p role="alert" className="text-sm text-red-600">Couldn’t load the vendors: {error}</p>}
         {vendors === null && !error && <p className="text-sm text-gray-500">Loading…</p>}
         {vendors && vendors.length === 0 && <p className="text-sm text-gray-500">No vendors.</p>}
-        {vendors && vendors.length > 0 && (
-          <ul className="divide-y divide-gray-100 rounded-xl ring-1 ring-gray-100">
-            {vendors.map((v) => (
-              <li key={v.vendor_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:px-4">
+        {rows.length > 0 && (
+          <ul className={`divide-y divide-gray-100 rounded-xl ring-1 ring-gray-100 ${error || dhruvaError || vendors === null || vendors?.length === 0 ? "mt-2" : ""}`}>
+            {rows.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:px-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-gray-900">
-                    {v.vendor_name}
-                    {v.vendor_active === false && <span className="ml-2 text-[11px] font-normal text-gray-400">inactive</span>}
+                    {r.name}
+                    {r.inactive && <span className="ml-2 text-[11px] font-normal text-gray-400">inactive</span>}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {v.paused ? "Paused: its contacts get no alerts" : `${Number(v.active_contacts ?? 0)} of ${Number(v.contacts ?? 0)} contacts active`}
+                    {r.paused ? "Paused: its contacts get no alerts" : `${Number(r.active_contacts ?? 0)} of ${Number(r.contacts ?? 0)} contacts active`}
                   </p>
                 </div>
                 <span className="flex items-center gap-2 text-xs font-medium text-gray-600">
-                  Pause vendor
-                  <Switch checked={Boolean(v.paused)} disabled={!canEdit || busy[v.vendor_id]} onChange={() => toggle(v)} label={`Pause ${v.vendor_name}`} />
+                  {r.switchText}
+                  <Switch checked={Boolean(r.paused)} disabled={!canEdit || busy[r.id]} onChange={() => toggle(r)} label={`Pause ${r.name}`} />
                 </span>
-                {rowError?.id === v.vendor_id && <ErrorText className="w-full">{rowError.text}</ErrorText>}
+                {rowError?.id === r.id && <ErrorText className="w-full">{rowError.text}</ErrorText>}
               </li>
             ))}
           </ul>

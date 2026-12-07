@@ -3,7 +3,7 @@ import { Pencil, Send } from "lucide-react";
 import { apiErrorText } from "../../api/errors.js";
 import { formatDateTime } from "../shared/dates.js";
 import { Card, ErrorText, inputClass, smallBtn, Switch } from "./Controls.jsx";
-import { alertLabel, parameterLines, templateChanges, templateReady, testResultText } from "./whatsappUtils.js";
+import { alertLabel, ownerLabel, testContactsFor, parameterLines, templateChanges, templateReady, testResultText } from "./whatsappUtils.js";
 
 // Templates (docs section 29): one row per alert type with its KwikEngage template id and language
 // (editable), on / off, the parameters the code fills (read-only, as returned) and a test send to a
@@ -127,8 +127,10 @@ function TemplateRow({ template: t, contacts, canEdit, onUpdate, onTest }) {
   );
 }
 
-// Test send of one template to a chosen contact
-function TemplateTest({ alertType, contacts, onTest, onClose }) {
+// Test send of one template to a chosen contact. Dhruva contacts can't get the two vendor
+// templates (422), so they're left out of those lists.
+function TemplateTest({ alertType, contacts: all, onTest, onClose }) {
+  const contacts = testContactsFor(alertType, all);
   const [contactId, setContactId] = useState(contacts[0] ? String(contacts[0].id) : "");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -146,7 +148,9 @@ function TemplateTest({ alertType, contacts, onTest, onClose }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-sky-50/70 p-2.5 text-sm ring-1 ring-sky-100">
       {contacts.length === 0 ? (
-        <p className="text-xs text-gray-600">Add a recipient first; the test goes to one of them.</p>
+        <p className="text-xs text-gray-600">
+          {all.length ? "Only Dhruva recipients so far: they can’t get the vendor templates. Add a KOC or vendor recipient." : "Add a recipient first; the test goes to one of them."}
+        </p>
       ) : (
         <>
           <label className="flex items-center gap-2 text-xs font-medium text-gray-700">
@@ -154,7 +158,7 @@ function TemplateTest({ alertType, contacts, onTest, onClose }) {
             <select value={contactId} onChange={(e) => setContactId(e.target.value)} className="min-h-9 max-w-[16rem] rounded-lg border border-gray-200 bg-white px-2 text-sm">
               {contacts.map((c) => (
                 <option key={c.id} value={String(c.id)}>
-                  {c.name} · {c.phone}{c.vendor_id == null ? " (KOC)" : c.vendor_name ? ` (${c.vendor_name})` : ""}
+                  {c.name} · {c.phone} ({ownerLabel(c)})
                 </option>
               ))}
             </select>

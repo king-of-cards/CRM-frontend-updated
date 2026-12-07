@@ -11,13 +11,13 @@ import { templatesByType, sortContacts } from "../components/whatsapp/whatsappUt
 import { apiErrorText } from "../api/errors.js";
 import { listBranches } from "../api/branches.js";
 import {
-  addContact, deleteContact, getAlertStatus, listContacts, listTemplates, listVendorAlerts, setVendorPaused,
+  addContact, deleteContact, getAlertStatus, getDhruvaAlerts, setDhruvaPaused, listContacts, listTemplates, listVendorAlerts, setVendorPaused,
   testContact, testTemplate, updateContact, updateTemplate,
 } from "../api/whatsappAlerts.js";
 
 // WhatsApp settings (docs/API_REFERENCE.md sections 20, 25 and 29). Admins change everything; view-only
 // logins read it (App.jsx); vendor and Dhruva logins never get here. The status card, then tabs:
-// Recipients (templates, the recipients matrix, the vendors' pause switches), the change log, the
+// Recipients (templates, the recipients matrix, the Dhruva and vendor pause switches), the change log, the
 // message log and the store visits. Errors (409 duplicate, 422, 400 key or template missing) are
 // shown as the API returns them.
 
@@ -42,6 +42,8 @@ export default function WhatsAppSettings() {
   const [contactsError, setContactsError] = useState("");
   const [vendors, setVendors] = useState(null); // [{ vendor_id, vendor_name, vendor_active, paused, contacts, active_contacts }]
   const [vendorsError, setVendorsError] = useState("");
+  const [dhruva, setDhruva] = useState(null); // { paused, contacts, active_contacts }
+  const [dhruvaError, setDhruvaError] = useState("");
   const [branches, setBranches] = useState(() => asList(listBranches.peek()?.branches));
 
   const loadStatus = useCallback(() => {
@@ -54,22 +56,29 @@ export default function WhatsAppSettings() {
       .then((v) => { setVendors(asList(v)); setVendorsError(""); })
       .catch((err) => setVendorsError(apiErrorText(err)));
   }, []);
+  const loadDhruva = useCallback(() => {
+    getDhruvaAlerts()
+      .then((d) => { setDhruva(d && typeof d === "object" ? d : { paused: false }); setDhruvaError(""); })
+      .catch((err) => setDhruvaError(apiErrorText(err)));
+  }, []);
 
   useEffect(() => {
     loadStatus();
     loadVendors();
+    loadDhruva();
     listTemplates().then((t) => setTemplates(asList(t))).catch((err) => setTemplatesError(apiErrorText(err)));
     listContacts().then((c) => setContacts(sortContacts(asList(c)))).catch((err) => setContactsError(apiErrorText(err)));
     // Branch names (the Branches page; view-only logins may not get them: ids are shown instead)
     listBranches().then((b) => setBranches(asList(b?.branches))).catch(() => {});
-  }, [loadStatus, loadVendors]);
+  }, [loadStatus, loadVendors, loadDhruva]);
 
   const byType = useMemo(() => templatesByType(templates), [templates]);
 
-  // After a change to contacts: the status counts and the vendors' contact counts follow
+  // After a change to contacts: the status counts and the vendors' and Dhruva's contact counts follow
   const afterContactChange = () => {
     loadStatus();
     loadVendors();
+    loadDhruva();
   };
 
   const contactHandlers = {
@@ -100,6 +109,12 @@ export default function WhatsAppSettings() {
   async function onPause(v, paused) {
     const res = await setVendorPaused(v.vendor_id, paused);
     setVendors((list) => replaceIn(list, { ...(res && typeof res === "object" ? res : {}), vendor_id: v.vendor_id, paused: res?.paused ?? paused }, "vendor_id"));
+    loadStatus();
+  }
+
+  async function onPauseDhruva(paused) {
+    const res = await setDhruvaPaused(paused);
+    setDhruva((d) => ({ ...(d ?? {}), ...(res && typeof res === "object" ? res : {}), paused: res?.paused ?? paused }));
     loadStatus();
   }
 
@@ -143,12 +158,21 @@ export default function WhatsAppSettings() {
             contacts={contacts}
             error={contactsError}
             vendors={vendors ?? []}
+            dhruvaPaused={Boolean(dhruva?.paused)}
             branches={branches}
             templates={byType}
             canEdit={canEdit}
             {...contactHandlers}
           />
-          <VendorPauses vendors={vendors} error={vendorsError} canEdit={canEdit} onPause={onPause} />
+          <VendorPauses
+            vendors={vendors}
+            error={vendorsError}
+            dhruva={dhruva}
+            dhruvaError={dhruvaError}
+            canEdit={canEdit}
+            onPause={onPause}
+            onPauseDhruva={onPauseDhruva}
+          />
         </>
       )}
 

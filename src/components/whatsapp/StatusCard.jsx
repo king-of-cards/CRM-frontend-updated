@@ -38,8 +38,10 @@ export default function StatusCard({ status, error }) {
           </span>
         )}
         <span className="text-xs text-gray-500">
-          {num(status.active_koc_contacts)} KOC contacts on · {num(status.active_vendor_contacts)} vendor contacts on
+          {num(status.active_koc_contacts)} KOC contacts on · {num(status.active_dhruva_contacts)} Dhruva contacts on
+          {" · "}{num(status.active_vendor_contacts)} vendor contacts on
           {status.vendors_paused ? ` · ${num(status.vendors_paused)} vendors paused` : ""}
+          {status.dhruva_paused ? " · Dhruva paused" : ""}
           {" · "}{num(status.pending_messages)} queued · {num(status.failed_messages)} failed
         </span>
       </div>
