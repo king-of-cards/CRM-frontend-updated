@@ -3,16 +3,20 @@ import { Download, FileSpreadsheet, RefreshCw, Trash2, Upload } from "lucide-rea
 import { bulkAddKocLeads, downloadKocTemplate, previewKocUpload } from "../../api/vendorToKoc.js";
 import Drawer, { Alert, fieldCls, primaryBtn, secondaryBtn } from "../crmLeads/Drawer.jsx";
 import { readSheetNames } from "../crmLeads/xlsxSheets.js";
-import { fieldErrors, kocErrors, mapKocRecheck, rowKind, rowsToKocCsv, savedResultText } from "./kocUtils.js";
+import {
+  ALREADY_PRESENT_TEXT, fieldErrors, KIND_LABELS, kocErrors, mapKocRecheck, repeatedInFileText, rowKind, rowsToKocCsv, rowsToSend,
+  savedResultText, submitLabel,
+} from "./kocUtils.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { flowLabels } from "../layout/leadFlow.js";
-import { duplicateText } from "../shared/duplicates.js";
 
 // Vendors → KOC bulk upload (docs section 11; vendor logins only): template → file (+ sheet) →
 // preview (nothing saved) → fix / remove rows, re-checked on blur or with "Re-check" →
-// submit the valid ones (POST /leads/bulk) → result. Errors are shown exactly as the API
-// returns them, matched by field, never by their text. Rows already with KOC (docs section 21) are
-// skipped: shown as "Already with KOC" (never where KOC has the phone), read-only and never sent.
+// submit (POST /leads/bulk) → result. Errors are shown exactly as the API returns them, matched by
+// field, never by their text. A duplicate is only a row repeated in the same file (skipped, not
+// sent). Rows already present (docs section 21: the phone is saved anywhere; never where) are
+// read-only and sent with the new ones: the API doesn't save them but records them and counts them
+// in the WhatsApp upload summary, so Submit stays enabled when every row is already present.
 const MAX_BYTES = 5 * 1024 * 1024;
 const COLS = [
   { key: "name", label: "Name" },
@@ -153,16 +157,16 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
       current = await recheck(current);
       if (!current) return;
     }
-    const valid = current.filter((r) => rowKind(r) === "valid");
-    if (!valid.length) return;
+    const send = rowsToSend(current, rowKind);
+    if (!send.length) return;
     setBusy("submit");
     setError("");
     try {
       // Valid preview dates are YYYY-MM-DD, as the JSON endpoint takes them
-      const leads = valid.map((r) => ({ name: r.name, date: r.date, phone: r.phone, city: r.city }));
+      const leads = send.map((r) => ({ name: r.name, date: r.date, phone: r.phone, city: r.city }));
       const res = await bulkAddKocLeads(leads);
-      const errors = (res.errors ?? []).map((e) => ({ ...e, row: valid[e.index]?.row }));
-      setResult({ ...res, errors, notSent: current.filter((r) => rowKind(r) !== "valid") });
+      const errors = (res.errors ?? []).map((e) => ({ ...e, row: send[e.index]?.row }));
+      setResult({ ...res, errors, notSent: current.filter((r) => !send.includes(r)) });
       setStep("result");
       if (res.added) onImported();
     } catch (err) {
@@ -199,12 +203,12 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
           Choose another file
         </button>
         <div className="flex flex-col items-end">
-          <button type="button" onClick={submit} disabled={!counts.valid || Boolean(busy)} className={primaryBtn}>
-            {busy === "submit" ? "Submitting…" : `Submit ${counts.valid} ${counts.valid === 1 ? "lead" : "leads"}`}
+          <button type="button" onClick={submit} disabled={!(counts.valid || counts.already) || Boolean(busy)} className={primaryBtn}>
+            {busy === "submit" ? "Submitting…" : submitLabel(counts.valid, counts.already)}
           </button>
-          {(counts.invalid > 0 || counts.duplicate > 0 || counts.already > 0) && (
+          {(counts.invalid > 0 || counts.duplicate > 0) && (
             <p className="mt-1 text-[11px] text-gray-500">
-              Skipping {[counts.invalid && `${counts.invalid} invalid`, counts.duplicate && `${counts.duplicate} duplicate`, counts.already && `${counts.already} already with KOC`]
+              Skipping {[counts.invalid && `${counts.invalid} needing fixing`, counts.duplicate && `${counts.duplicate} repeated in file`]
                 .filter(Boolean)
                 .join(" and ")}
               .
@@ -291,9 +295,9 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Count label="Valid" n={counts.valid} cls="bg-emerald-50 text-emerald-700 ring-emerald-100" />
-              <Count label="Invalid" n={counts.invalid} cls="bg-red-50 text-red-700 ring-red-100" />
-              <Count label="Duplicate (skipped)" n={counts.duplicate} cls="bg-gray-50 text-gray-700 ring-gray-100" />
-              <Count label="Already with KOC (skipped)" n={counts.already} cls="bg-sky-50 text-sky-800 ring-sky-100" />
+              <Count label="Needs fixing" n={counts.invalid} cls="bg-red-50 text-red-700 ring-red-100" />
+              <Count label="Repeated in file" n={counts.duplicate} cls="bg-gray-50 text-gray-700 ring-gray-100" />
+              <Count label="Already present" n={counts.already} cls="bg-sky-50 text-sky-800 ring-sky-100" />
             </div>
             <div className="flex items-center gap-3">
               <button
@@ -325,7 +329,7 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
                         <td className="px-3 py-2 text-gray-500">{r.row}</td>
                         <td className="px-3 py-2">
                           <span
-                            title={kind === "duplicate" ? duplicateText(r.duplicate) : undefined}
+                            title={kind === "duplicate" ? repeatedInFileText(r.duplicate) : undefined}
                             className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${
                               kind === "valid"
                                 ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
@@ -336,11 +340,11 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
                                     : "bg-gray-100 text-gray-700 ring-gray-200"
                             }`}
                           >
-                            {kind === "valid" ? "Valid" : kind === "invalid" ? "Invalid" : kind === "already" ? "Already with KOC" : "Duplicate"}
+                            {KIND_LABELS[kind]}
                           </span>
-                          {kind === "already" && <span className="mt-1 block text-[11px] text-gray-500">Skipped · won't be added</span>}
+                          {kind === "already" && <span className="mt-1 block max-w-[220px] text-[11px] leading-tight text-gray-500">{ALREADY_PRESENT_TEXT}</span>}
                           {kind === "duplicate" && (
-                            <span className="mt-1 block max-w-[220px] text-[11px] leading-tight text-gray-600">{duplicateText(r.duplicate)}</span>
+                            <span className="mt-1 block max-w-[220px] text-[11px] leading-tight text-gray-600">{repeatedInFileText(r.duplicate)}</span>
                           )}
                           {r.dirty && <span className="mt-1 block text-[10px] text-gray-500">Edited · not re-checked</span>}
                         </td>
@@ -395,8 +399,8 @@ export default function KocBulkUploadDialog({ onClose, onImported }) {
             <Alert kind={result.added ? "success" : "warning"}>
               <p className="font-semibold">{savedResultText(result.added, result.already_with_koc)}</p>
               <p className="mt-0.5">
-                {result.duplicates_skipped} duplicates skipped · {result.failed} failed
-                {result.notSent.length ? ` · ${result.notSent.length} not sent (invalid, duplicate or already with KOC in the preview)` : ""}
+                {Number(result.duplicates_skipped ?? 0)} repeated in file skipped · {Number(result.failed ?? 0)} failed
+                {result.notSent.length ? ` · ${result.notSent.length} not sent (needing fixing or repeated in the file in the preview)` : ""}
               </p>
             </Alert>
             {result.errors.length > 0 && (

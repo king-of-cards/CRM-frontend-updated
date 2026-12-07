@@ -79,9 +79,42 @@ export const fieldErrors = (row, field) =>
 export const rowKind = (r) =>
   r.duplicate ? "duplicate" : (r.errors ?? []).length ? "invalid" : r.already_with_koc ? "already" : "valid";
 
-// The bulk save's result line: "3 new saved, 2 already with KOC (not added)"
+// Upload previews of both flows (Vendor → KOC and Dhruva → KOC, docs sections 11, 13 and 21): a
+// duplicate is only a row repeating an earlier row of the same file; a phone saved anywhere is
+// "already present" instead.
+export const KIND_LABELS = {
+  valid: "Valid",
+  no_phone: "Valid",
+  invalid: "Needs fixing",
+  duplicate: "Repeated in file",
+  already: "Already present",
+};
+export const ALREADY_PRESENT_TEXT = "Already present in our database (skipped)";
+
+// "Repeated in this file, same as row 4" (the API's own message wins)
+export function repeatedInFileText(duplicate) {
+  if (duplicate && typeof duplicate === "object" && typeof duplicate.message === "string" && duplicate.message.trim()) {
+    return duplicate.message.trim();
+  }
+  if (typeof duplicate === "string" && duplicate.trim()) return duplicate.trim();
+  const row = duplicate && typeof duplicate === "object" ? duplicate.duplicate_of_row : null;
+  return row != null ? `Repeated in this file, same as row ${row}` : "Repeated in this file";
+}
+
+// The rows a submit sends: the new ones and the already present ones (the API records those and
+// counts them in the WhatsApp upload summary; it never saves them). kinds: what counts as new.
+export const rowsToSend = (rows, kindOf, newKinds = ["valid"]) =>
+  rows.filter((r) => newKinds.includes(kindOf(r)) || kindOf(r) === "already");
+
+// The submit button: "Submit 3 new leads", or "Submit (0 new)" when only already present rows go
+export function submitLabel(newCount, alreadyCount) {
+  if (!newCount && alreadyCount) return "Submit (0 new)";
+  return `Submit ${newCount} new ${newCount === 1 ? "lead" : "leads"}`;
+}
+
+// The bulk save's result line: "3 new saved, 2 already present (not added)"
 export const savedResultText = (added, already) =>
-  `${Number(added ?? 0)} new saved, ${Number(already ?? 0)} already with KOC (not added)`;
+  `${Number(added ?? 0)} new saved, ${Number(already ?? 0)} already present (not added)`;
 
 // Did a single add answer "already with KOC" (409 { code: "already_with_koc", message })?
 export const isAlreadyWithKocError = (err) =>

@@ -4,13 +4,19 @@ import {
   checkedFromText,
   filtersFromSearch,
   filtersToSearch,
+  KPI_NOTE,
   kpiCardsOf,
   kwikSyncText,
+  MATCHED_SOURCES,
   matchedSourceLabel,
+  matchedVendorText,
   tileActive,
   tileFilter,
 } from "./alreadyWithKocUtils.js";
-import { isAlreadyWithKocError, kocErrors, rowKind as kocRowKind, savedResultText } from "../components/vendorToKoc/kocUtils.js";
+import {
+  ALREADY_PRESENT_TEXT, isAlreadyWithKocError, KIND_LABELS, kocErrors, repeatedInFileText, rowKind as kocRowKind, rowsToSend,
+  savedResultText, submitLabel,
+} from "../components/vendorToKoc/kocUtils.js";
 import { dhruvaErrors, rowKind as dhruvaRowKind } from "./dhruvaUtils.js";
 
 // Already with KOC (docs section 21)
@@ -29,8 +35,29 @@ describe("upload previews: rows already with KOC", () => {
     expect(dhruvaRowKind({ status: "ok" })).toBe("valid");
   });
   test("bulk save result line", () => {
-    expect(savedResultText(3, 2)).toBe("3 new saved, 2 already with KOC (not added)");
-    expect(savedResultText(0, undefined)).toBe("0 new saved, 0 already with KOC (not added)");
+    expect(savedResultText(3, 2)).toBe("3 new saved, 2 already present (not added)");
+    expect(savedResultText(0, undefined)).toBe("0 new saved, 0 already present (not added)");
+  });
+  test("row texts: repeated in this file only; already present", () => {
+    expect(repeatedInFileText({ reason: "in_file", duplicate_of_row: 4 })).toBe("Repeated in this file, same as row 4");
+    expect(repeatedInFileText({ reason: "in_file" })).toBe("Repeated in this file");
+    expect(repeatedInFileText({ reason: "in_file", message: "From the API" })).toBe("From the API");
+    expect(ALREADY_PRESENT_TEXT).toBe("Already present in our database (skipped)");
+    expect([KIND_LABELS.valid, KIND_LABELS.invalid, KIND_LABELS.duplicate, KIND_LABELS.already]).toEqual(["Valid", "Needs fixing", "Repeated in file", "Already present"]);
+  });
+  test("submit: new and already present rows are sent, repeats and rows needing fixing are not", () => {
+    const rows = [
+      { row: 2, errors: [] },
+      { row: 3, errors: [], already_with_koc: true },
+      { row: 4, errors: [], duplicate: { reason: "in_file", duplicate_of_row: 2 } },
+      { row: 5, errors: [{ field: "phone", message: "x" }] },
+    ];
+    expect(rowsToSend(rows, kocRowKind).map((r) => r.row)).toEqual([2, 3]);
+    const dhruva = [{ row: 2, status: "ok", flags: ["no_phone"] }, { row: 3, status: "already_with_koc" }, { row: 4, status: "duplicate" }];
+    expect(rowsToSend(dhruva, dhruvaRowKind, ["valid", "no_phone"]).map((r) => r.row)).toEqual([2, 3]);
+    expect(submitLabel(3, 2)).toBe("Submit 3 new leads");
+    expect(submitLabel(1, 0)).toBe("Submit 1 new lead");
+    expect(submitLabel(0, 4)).toBe("Submit (0 new)");
   });
   test("single add: the 409's message as returned, never the duplicate text", () => {
     const message = "This lead is already with KOC, so it was not added.";
@@ -74,11 +101,24 @@ describe("KPIs and Kwik freshness", () => {
     const cards = kpiCardsOf(stats);
     expect(cards.map((c) => c.label)).toEqual([
       "Uploaded", "New saved", "Already known", "By Kwik", "By Spin", "By International", "By Wedding", "By Wedding planner",
+      "By Dhruva → KOC", "By Vendors → KOC",
     ]);
     expect(cards[2]).toMatchObject({ value: "3", hint: "50% of uploaded" });
     expect(cards[3]).toMatchObject({ value: "1", hint: "16.7% of uploaded" });
     expect(cards[4]).toMatchObject({ value: "0", hint: "0% of uploaded" });
     expect(matchedSourceLabel("wedding_planner")).toBe("Wedding planner");
+    expect(matchedSourceLabel("dhruva")).toBe("Dhruva → KOC");
+    expect(matchedSourceLabel("vendor_to_koc")).toBe("Vendors → KOC");
+  });
+  test("new sources: in the filter and the URL; the matched vendor; the note has no date", () => {
+    expect(MATCHED_SOURCES.map((m) => m.value)).toEqual(["kwik", "spin", "whatsapp", "wedding", "wedding_planner", "dhruva", "vendor_to_koc"]);
+    expect(filtersFromSearch(new URLSearchParams("matched_source=dhruva&matched_source=vendor_to_koc")).matched_source).toEqual(["dhruva", "vendor_to_koc"]);
+    expect(matchedVendorText({ matched_source: "vendor_to_koc", matched_vendor_name: "Phodeo" })).toBe("Phodeo");
+    expect(matchedVendorText({ matched_source: "vendor_to_koc", matched_vendor_name: null })).toBe("");
+    expect(matchedVendorText({ matched_source: "spin", matched_vendor_name: "Phodeo" })).toBe("");
+    expect(KPI_NOTE).toContain("A duplicate is a row repeated in the same file");
+    expect(KPI_NOTE).toContain("Re-uploads of a flow's own leads count as already known (Dhruva → KOC, Vendors → KOC)");
+    expect(KPI_NOTE).not.toMatch(/\d{4}/);
   });
   test("Kwik line in India time; a warning when stale or never synced", () => {
     const fresh = kwikSyncText({ last_success_at: "2026-12-03T07:20:11+00:00", contacts: 53409, stale: false, stale_after_minutes: 60 });

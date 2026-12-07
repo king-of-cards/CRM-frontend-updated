@@ -105,8 +105,18 @@ let VendorToKocDashboard;
 let AlreadyWithKoc;
 // "zero": Already with KOC's answers with nothing in them (0 everywhere, no rows)
 const ZERO_STATS = { uploaded_rows: 0, new_saved: 0, already_known: 0, already_known_pct: 0, by_source: [], by_vendor: [], checked_from: "2026-12-01T00:00:00+05:30" };
+// "awk_rows": one refused lead matched in another vendor's Vendors → KOC lead
+const AWK_ROW = {
+  id: 7, uploaded_at: "2026-12-08T05:00:00Z", uploaded_by_name: "Kraftyz user", flow: "vendor_to_koc", vendor_id: 4, vendor_name: "Kraftyz",
+  entry: "bulk", name: "Asha", phone: "9845012345", matched_source: "vendor_to_koc", matched_ref: "12", matched_vendor_id: 2,
+  matched_vendor_name: "Phodeo", koc_first_seen_at: "2026-12-01T05:00:00Z", campaign: null,
+};
 const answerFor = (path) =>
-  mode === "zero"
+  mode === "awk_rows"
+    ? String(path).startsWith("/already-with-koc/stats") ? ZERO_STATS
+      : String(path).startsWith("/already-with-koc/uploads") ? { items: [AWK_ROW], total: 1, page: 1, page_size: 25 }
+      : undefined
+  : mode === "zero"
     ? String(path).startsWith("/already-with-koc/stats") ? ZERO_STATS
       : String(path).startsWith("/already-with-koc/uploads") ? { items: [], total: 0, page: 1, page_size: 25 }
       : String(path).startsWith("/vendors") ? { not: "an array" } // a wrong shape must not break the page
@@ -487,7 +497,8 @@ describe("Already with KOC with nothing in it", () => {
     test(`${role}: KPI cards with 0, both filters, the empty state`, () => {
       mode = "zero";
       const html = page(role);
-      for (const label of ["Uploaded", "New saved", "Already known", "By Spin"]) expect(html).toContain(label);
+      for (const label of ["Uploaded", "New saved", "Already known", "By Spin", "By Dhruva → KOC", "By Vendors → KOC"]) expect(html).toContain(label);
+      expect(html).toContain("Re-uploads of a flow&#x27;s own leads count as already known (Dhruva → KOC, Vendors → KOC)");
       expect(html).toMatch(/text-2xl[^>]*>0</);
       expect(html).not.toContain(">—<");
       expect(html).toContain("All time"); // the date range filter
@@ -496,6 +507,13 @@ describe("Already with KOC with nothing in it", () => {
       expect(html).not.toContain("Loading leads");
     });
   }
+  test("a Vendors → KOC match: the source and whose lead it is", () => {
+    mode = "awk_rows";
+    const html = page("admin").replace(/<!-- -->/g, "");
+    expect(html).toContain(">Vendors → KOC<");
+    expect(html).toContain("Vendor: Phodeo");
+    expect(html).toContain("Kraftyz");
+  });
   test("before any answer: the cards and filters, the table loading (no empty state yet)", () => {
     mode = "empty";
     const html = page("admin");

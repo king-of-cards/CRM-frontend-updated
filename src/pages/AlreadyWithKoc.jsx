@@ -23,8 +23,10 @@ import {
   filtersFromSearch,
   filtersToSearch,
   kpiCardsOf,
+  KPI_NOTE,
   kwikSyncText,
   matchedSourceLabel,
+  matchedVendorText,
   tileActive,
   tileFilter,
 } from "./alreadyWithKocUtils.js";
@@ -168,9 +170,9 @@ export default function AlreadyWithKoc() {
               <Card key={c.key} label={c.label} value={stats ? c.value : "—"} hint={stats ? c.hint : ""} />
             ))}
           </div>
-          {stats?.checked_from && (
+          {stats && (
             <p className="mt-2 text-xs text-gray-500">
-              {checkedFromText(stats.checked_from)}. Matched source filters the list only. Duplicates of a flow's own leads and rows with errors aren't counted.
+              {stats.checked_from ? `${checkedFromText(stats.checked_from)}. ` : ""}{KPI_NOTE}
             </p>
           )}
         </div>
@@ -234,7 +236,8 @@ export default function AlreadyWithKoc() {
                     <td className="px-4 py-2.5 text-gray-900 sm:px-6">{r.name || "—"}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-gray-700 sm:px-6">{displayPhone(r.phone) || "—"}</td>
                     <td className="px-4 py-2.5 sm:px-6">
-                      <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">{matchedSourceLabel(r.matched_source)}</span>
+                      <span className="whitespace-nowrap rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">{matchedSourceLabel(r.matched_source)}</span>
+                      {matchedVendorText(r) && <span className="mt-1 block text-[11px] text-gray-500">Vendor: {matchedVendorText(r)}</span>}
                     </td>
                     <td className="px-4 py-2.5 text-gray-700 sm:px-6">{r.campaign || "—"}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-gray-700 sm:px-6">{formatDateTime(r.koc_first_seen_at, "—")}</td>

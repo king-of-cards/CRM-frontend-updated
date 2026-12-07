@@ -1,13 +1,16 @@
 // Already with KOC page helpers (docs/API_REFERENCE.md section 21). Pure, no React.
 import { formatDateTime, formatDay } from "../components/shared/dates.js";
 
-// Where KOC already had the phone, in the API's order
+// Where KOC already had the phone, in the API's order. dhruva / vendor_to_koc: a phone already saved
+// in Dhruva → KOC or Vendors → KOC (re-uploads of a flow's own leads too)
 export const MATCHED_SOURCES = [
   { value: "kwik", label: "Kwik" },
   { value: "spin", label: "Spin" },
   { value: "whatsapp", label: "International" },
   { value: "wedding", label: "Wedding" },
   { value: "wedding_planner", label: "Wedding planner" },
+  { value: "dhruva", label: "Dhruva → KOC" },
+  { value: "vendor_to_koc", label: "Vendors → KOC" },
 ];
 export const matchedSourceLabel = (v) => MATCHED_SOURCES.find((s) => s.value === v)?.label ?? (v || "—");
 
@@ -99,6 +102,14 @@ export function kwikSyncText(sync) {
     : "";
   return { text, stale, warning };
 }
+
+// Whose lead a Vendors → KOC match is ("Phodeo"; the API sends it to admins and view-only logins)
+export const matchedVendorText = (row) =>
+  row?.matched_source === "vendor_to_koc" && row?.matched_vendor_name ? row.matched_vendor_name : "";
+
+// The note under the KPI cards
+export const KPI_NOTE =
+  "Matched source filters the list only. A duplicate is a row repeated in the same file: duplicates and rows with errors aren't counted. Re-uploads of a flow's own leads count as already known (Dhruva → KOC, Vendors → KOC).";
 
 // "Checked since 3 Dec 2026"
 export const checkedFromText = (day) => (day ? `Checked since ${formatDay(day)}` : "");
