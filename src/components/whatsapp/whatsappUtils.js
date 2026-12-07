@@ -1,11 +1,19 @@
-// WhatsApp settings (docs/API_REFERENCE.md sections 20 and 25): labels and texts. Pure, no React.
+// WhatsApp settings (docs/API_REFERENCE.md sections 20, 25 and 29): labels, form bodies and texts.
+// Pure, no React.
 import { formatDateTime } from "../shared/dates.js";
 
-// Test send: the two templates of section 20 (admin and vendor numbers alike)
-export const TEST_TEMPLATES = [
-  { value: "upload_summary", label: "Upload summary" },
-  { value: "visit", label: "Store visit" },
+// The four alert types, in the API's order (section 29)
+export const ALERT_TYPES = [
+  { key: "upload_summary", label: "Upload summary" },
+  { key: "store_visit", label: "Store visit" },
+  { key: "vendor_lead", label: "Vendor: new lead" },
+  { key: "vendor_bulk", label: "Vendor: several new leads" },
 ];
+export const ALERT_KEYS = ALERT_TYPES.map((a) => a.key);
+export const alertLabel = (key) => ALERT_TYPES.find((a) => a.key === key)?.label ?? key ?? "—";
+
+// Test send: any of the four (a contact's Test menu)
+export const TEST_TEMPLATES = ALERT_TYPES.map((a) => ({ value: a.key, label: a.label }));
 
 // Message kinds. vendor_lead / vendor_bulk: rows from the old admin alerts (no longer sent)
 export const MESSAGE_KINDS = {
@@ -26,9 +34,10 @@ export const KIND_FILTERS = [
   { value: "vendor_assigned", label: "Vendor assigned" },
   { value: "vendor_assigned_bulk", label: "Vendor assigned (several leads)" },
 ];
+// recipient_type: admin = a KOC contact, vendor = a vendor's contact
 export const RECIPIENT_TYPES = [
-  { value: "admin", label: "Admin numbers" },
-  { value: "vendor", label: "Vendor numbers" },
+  { value: "admin", label: "KOC contacts" },
+  { value: "vendor", label: "Vendor contacts" },
 ];
 
 const p = (m, i) => {
@@ -56,10 +65,140 @@ export function messageSummary(m) {
   }
 }
 
+// ── Templates ──
+// Ready to send: on and with an id (the API's `ready`, else worked out)
+export const templateReady = (t) =>
+  Boolean(t) && (t.ready ?? (Boolean(t.enabled) && t.template_id != null && String(t.template_id).trim() !== ""));
+
+// { alert_type: template } from GET /templates (or /status's templates)
+export const templatesByType = (templates) =>
+  Object.fromEntries((Array.isArray(templates) ? templates : []).map((t) => [t.alert_type, t]));
+
+// The template edit form -> only what changed ({} = nothing to send). An empty id is null.
+export function templateChanges(template, form) {
+  const changes = {};
+  const id = String(form.template_id ?? "").trim();
+  const nextId = id === "" ? null : id;
+  if (nextId !== (template?.template_id == null ? null : String(template.template_id))) changes.template_id = nextId;
+  const language = String(form.language ?? "").trim();
+  if (language && language !== (template?.language ?? "")) changes.language = language;
+  return changes;
+}
+
+// The parameters as the API returns them: ["{{1}} vendor", ...] or [{ name / n, description }]
+export function parameterLines(parameters) {
+  if (!parameters) return [];
+  if (!Array.isArray(parameters)) {
+    if (typeof parameters === "object") return Object.entries(parameters).map(([k, v]) => `${k} ${v}`);
+    return [String(parameters)];
+  }
+  return parameters.map((x, i) => {
+    if (x == null) return `{{${i + 1}}}`;
+    if (typeof x !== "object") return String(x);
+    const n = x.placeholder ?? x.name ?? x.n ?? x.index ?? i + 1;
+    const tag = String(n).startsWith("{{") ? String(n) : `{{${n}}}`;
+    const text = x.description ?? x.label ?? x.value ?? "";
+    return text ? `${tag} ${text}` : tag;
+  });
+}
+
+// ── Contacts ──
+// The toggles a new contact gets when none are chosen (the API's defaults): KOC → upload summary
+// and store visit; a vendor's → all four
+export function defaultAlerts(vendorId) {
+  const vendor = vendorId != null && vendorId !== "";
+  return { upload_summary: true, store_visit: true, vendor_lead: vendor, vendor_bulk: vendor };
+}
+
+// The add / edit form of a contact (vendor_id "" = KOC; branch ids as strings)
+export function contactForm(contact) {
+  const c = contact ?? {};
+  return {
+    name: c.name ?? "",
+    phone: c.phone ?? "",
+    vendor_id: c.vendor_id == null ? "" : String(c.vendor_id),
+    all_branches: c.all_branches ?? true,
+    branch_ids: (c.branch_ids ?? []).map(String),
+    is_active: c.is_active ?? true,
+    alerts: { ...defaultAlerts(c.vendor_id), ...(c.alerts ?? {}) },
+  };
+}
+
+const idValue = (v) => (/^\d+$/.test(String(v)) ? Number(v) : v);
+
+// POST /contacts body from the form
+export function newContactBody(form) {
+  const body = {
+    name: form.name.trim(),
+    phone: form.phone.trim(),
+    vendor_id: form.vendor_id === "" ? null : idValue(form.vendor_id),
+    all_branches: Boolean(form.all_branches),
+    is_active: Boolean(form.is_active),
+    alerts: Object.fromEntries(ALERT_KEYS.map((k) => [k, Boolean(form.alerts?.[k])])),
+  };
+  if (!body.all_branches) body.branch_ids = form.branch_ids.map(idValue);
+  return body;
+}
+
+// PATCH /contacts/{id}: only the fields that changed (in alerts, only the toggles that changed)
+export function contactChanges(contact, form) {
+  const before = contactForm(contact);
+  const next = newContactBody(form);
+  const changes = {};
+  if (next.name !== before.name) changes.name = next.name;
+  if (next.phone !== before.phone) changes.phone = next.phone;
+  if (form.vendor_id !== before.vendor_id) changes.vendor_id = next.vendor_id;
+  if (next.all_branches !== before.all_branches) changes.all_branches = next.all_branches;
+  const sameBranches = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+  if (!next.all_branches && !sameBranches(form.branch_ids.map(String), before.branch_ids)) changes.branch_ids = next.branch_ids;
+  if (next.is_active !== before.is_active) changes.is_active = next.is_active;
+  const alerts = Object.fromEntries(ALERT_KEYS.filter((k) => next.alerts[k] !== Boolean(before.alerts[k])).map((k) => [k, next.alerts[k]]));
+  if (Object.keys(alerts).length) changes.alerts = alerts;
+  return changes;
+}
+
+// The filters on the loaded list: owner "" = all, "koc", or a vendor id; activeOnly
+export function contactMatches(contact, { owner = "", activeOnly = false } = {}) {
+  if (activeOnly && !contact.is_active) return false;
+  if (owner === "koc") return contact.vendor_id == null;
+  if (owner) return String(contact.vendor_id) === String(owner);
+  return true;
+}
+
+// KOC contacts first, then by vendor; each by name (as the API sorts)
+export function sortContacts(list) {
+  return [...(list ?? [])].sort((a, b) => {
+    const ka = a.vendor_id == null ? "" : String(a.vendor_name ?? a.vendor_id);
+    const kb = b.vendor_id == null ? "" : String(b.vendor_name ?? b.vendor_id);
+    return ka.localeCompare(kb) || String(a.name ?? "").localeCompare(String(b.name ?? ""));
+  });
+}
+
+// "All" or the branch names ("Branch #7" when the Branches list isn't available)
+export function branchText(contact, branches) {
+  if (contact?.all_branches || !(contact?.branch_ids ?? []).length) return contact?.all_branches === false ? "None" : "All";
+  const names = new Map((branches ?? []).map((b) => [String(b.id), b.name]));
+  return contact.branch_ids.map((id) => names.get(String(id)) ?? `Branch #${id}`).join(", ");
+}
+
+// A toggle can be changed only while its template is ready; else the tooltip says why
+export function toggleBlock(template) {
+  if (templateReady(template)) return null;
+  if (!template) return "No template for this alert";
+  return template.enabled ? "Template has no KwikEngage id: set it in Templates" : "Template off: turn it on in Templates";
+}
+
 // ── Change log (GET /whatsapp-alerts/log) ──
-const LOG_KINDS = { admin_number: "Admin number", vendor_number: "Vendor number", vendor_alerts: "Vendor alerts" };
+const LOG_KINDS = {
+  contact: "Recipient",
+  template: "Template",
+  vendor_paused: "Vendor pause",
+  admin_number: "Admin number (old)",
+  vendor_number: "Vendor number (old)",
+  vendor_alerts: "Vendor alerts (old)",
+};
 const ACTIONS = {
-  added: "Added", edited: "Edited", paused: "Paused", resumed: "Resumed", removed: "Removed",
+  added: "Added", edited: "Edited", paused: "Paused", resumed: "Resumed", removed: "Removed", unpaused: "Unpaused",
   test: "Test sent", alerts_on: "Alerts switched on", alerts_off: "Alerts switched off",
 };
 export const LOG_KIND_FILTERS = Object.entries(LOG_KINDS).map(([value, label]) => ({ value, label }));
@@ -68,13 +207,28 @@ export const actionLabel = (action) => ACTIONS[action] ?? action ?? "";
 
 const onOff = (v) => (v ? "On" : "Off");
 const show = (v) => (v == null || v === "" ? "—" : String(v));
-const templateLabel = (t) => TEST_TEMPLATES.find((x) => x.value === t)?.label ?? show(t);
+const templateLabel = (t) => alertLabel(t === "visit" ? "store_visit" : t);
+const branchesOf = (x) => (x?.all_branches !== false ? "All" : (x?.branch_ids ?? []).map((id) => `#${id}`).join(", ") || "None");
+const ownerOf = (x, vendorName) => (x?.vendor_id == null ? "KOC" : (vendorName?.(x.vendor_id) ?? `Vendor #${x.vendor_id}`));
 
-// What changed, as lines "Name: Ravi → Ravi K" (or one line describing the number / the result)
-export function changeLines(entry) {
+// What changed, as lines "Name: Ravi → Ravi K" (or one line describing the contact / the result).
+// vendorName(id) names a vendor (for a contact moved between owners).
+export function changeLines(entry, vendorName) {
   const before = entry?.before ?? null;
   const after = entry?.after ?? null;
   const number = (x) => [x?.name, x?.phone].filter(Boolean).join(", ");
+  if (entry?.kind === "template") {
+    const t = after ?? before;
+    if (entry.action === "paused" || entry.action === "resumed") {
+      return [`${alertLabel(t?.alert_type)}: ${onOff(before?.enabled)} → ${onOff(after?.enabled)}`];
+    }
+    const lines = [];
+    if (before?.template_id !== after?.template_id) lines.push(`${alertLabel(t?.alert_type)} id: ${show(before?.template_id)} → ${show(after?.template_id)}`);
+    if (before?.language !== after?.language) lines.push(`Language: ${show(before?.language)} → ${show(after?.language)}`);
+    if (Boolean(before?.enabled) !== Boolean(after?.enabled)) lines.push(`On: ${onOff(before?.enabled)} → ${onOff(after?.enabled)}`);
+    return lines.length ? lines : [alertLabel(t?.alert_type)];
+  }
+  if (entry?.kind === "vendor_paused") return [`Paused: ${before?.paused ? "Yes" : "No"} → ${after?.paused ? "Yes" : "No"}`];
   switch (entry?.action) {
     case "added":
       return [`${number(after)}${after?.is_active === false ? " (paused)" : ""}`];
@@ -95,8 +249,19 @@ export function changeLines(entry) {
       const lines = [];
       if (before?.name !== after?.name) lines.push(`Name: ${show(before?.name)} → ${show(after?.name)}`);
       if (before?.phone !== after?.phone) lines.push(`Phone: ${show(before?.phone)} → ${show(after?.phone)}`);
+      if (after && "vendor_id" in after && before?.vendor_id !== after.vendor_id) {
+        lines.push(`Owner: ${ownerOf(before, vendorName)} → ${ownerOf(after, vendorName)}`);
+      }
+      if (after && ("all_branches" in after || "branch_ids" in after) && branchesOf(before) !== branchesOf(after)) {
+        lines.push(`Branches: ${branchesOf(before)} → ${branchesOf(after)}`);
+      }
       if (before?.is_active !== after?.is_active && after?.is_active !== undefined) {
-        lines.push(`Alerts: ${onOff(before?.is_active)} → ${onOff(after?.is_active)}`);
+        lines.push(`Status: ${before?.is_active ? "Active" : "Paused"} → ${after.is_active ? "Active" : "Paused"}`);
+      }
+      for (const k of ALERT_KEYS) {
+        const a = before?.alerts?.[k];
+        const b = after?.alerts?.[k];
+        if (after?.alerts && b !== undefined && Boolean(a) !== Boolean(b)) lines.push(`${alertLabel(k)}: ${onOff(a)} → ${onOff(b)}`);
       }
       return lines.length ? lines : [number(after ?? before)];
     }
@@ -107,34 +272,44 @@ export function changeLines(entry) {
 export const VISIT_STATES = {
   alerted: "Alerted",
   alerts_off: "Alerts were off",
-  no_template: "No template id",
-  vendor_off: "Vendor switched off",
-  no_numbers: "No numbers",
+  no_template: "Template off",
+  vendor_off: "Vendor paused",
+  no_numbers: "No contacts",
 };
 export const VISIT_FLOWS = { vendor_to_koc: "Vendor → KOC", dhruva: "Dhruva → KOC" };
 
 // ── Status card (GET /whatsapp-alerts/status) ──
-// The vendor assignment (new-lead) alerts are reported as off: vendor_assignment_alerts_enabled
-// false, or vendor_assignment_alerts false / "off". Not reported (older API): on, as before.
+// The vendor new-lead alerts are off: vendor_assignment_alerts_enabled false (both vendor templates off)
 export function vendorAssignmentAlertsOff(status) {
-  const s = status ?? {};
-  const flag = s.vendor_assignment_alerts_enabled ?? s.vendor_assignment_alerts;
-  return flag === false || flag === "off";
+  return status?.vendor_assignment_alerts_enabled === false;
 }
 
-// Each template id: set (shown) or missing (a warning naming the setting). The two vendor
-// templates are left out while the vendor assignment alerts are off (the card says so instead).
+// One row per template (from /status's templates): on and ready, on without an id, or off.
+// The two vendor templates are left out while the vendor new-lead alerts are off (the card says so).
 export function templateRows(status) {
-  const s = status ?? {};
-  const vendorOff = vendorAssignmentAlertsOff(s);
-  return [
-    { key: "upload_summary", label: "Upload summary", id: s.upload_summary_template_id, setting: "KWIKENGAGE_UPLOAD_SUMMARY_TEMPLATE_ID" },
-    { key: "visit", label: "Store visit", id: s.visit_template_id, setting: "KWIKENGAGE_VISIT_TEMPLATE_ID" },
-    ...(vendorOff ? [] : [
-      { key: "vendor_lead", label: "Vendor: one lead", id: s.vendor_lead_template_id, setting: "KWIKENGAGE_VENDOR_LEAD_TEMPLATE_ID" },
-      { key: "vendor_bulk", label: "Vendor: several leads", id: s.vendor_bulk_template_id, setting: "KWIKENGAGE_VENDOR_BULK_TEMPLATE_ID" },
-    ]),
-  ].map((r) => ({ ...r, missing: r.id == null || String(r.id).trim() === "" }));
+  const byType = templatesByType(status?.templates);
+  const vendorOff = vendorAssignmentAlertsOff(status);
+  return ALERT_TYPES.filter((a) => !(vendorOff && (a.key === "vendor_lead" || a.key === "vendor_bulk"))).map((a) => {
+    const t = byType[a.key];
+    const ready = templateReady(t);
+    return {
+      key: a.key,
+      label: a.label,
+      id: t?.template_id ?? null,
+      state: ready ? "ready" : t?.enabled ? "no_id" : "off",
+    };
+  });
+}
+
+// Tables in an older shape: [{ table, missing, fix }]
+export function schemaProblems(status) {
+  const p = status?.schema_problems;
+  if (!p || typeof p !== "object") return [];
+  return Object.entries(p).map(([table, v]) => ({
+    table,
+    missing: Array.isArray(v?.missing_columns) ? v.missing_columns.join(", ") : String(v?.missing_columns ?? ""),
+    fix: v?.fix ?? "",
+  }));
 }
 
 const SOURCE_LABELS = { spin: "Spin", whatsapp: "International", wedding: "Wedding", wedding_planner: "Wedding planner" };

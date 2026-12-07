@@ -1,77 +1,77 @@
 import { apiRequest } from "./client.js";
 
-// WhatsApp alerts (KwikEngage), docs/API_REFERENCE.md sections 20 and 25. Admins: everything;
+// WhatsApp alerts (KwikEngage), docs/API_REFERENCE.md sections 20, 25 and 29. Admins: everything;
 // view-only logins: the GETs; vendor and Dhruva logins: 403. Phones come back as E.164 ("+919845012345").
-// Errors (422 bad number, 409 already on the list, 400 missing key / template) are shown as returned.
+// Errors (422 bad number / on without an id, 409 duplicate, 400 missing key or template id) are shown
+// as returned. (The old /recipients, /test, /vendors/{id}/numbers, /vendor-numbers and
+// /vendors/{id}/alerts endpoints are gone: section 29, "Removed".)
 
 const enc = encodeURIComponent;
 const BASE = "/whatsapp-alerts";
 
-// GET /status -> { enabled, api_key_set, upload_summary_template_id, visit_template_id, language,
-// phone_format, worker_seconds, active_recipients, pending_messages, failed_messages,
-// store_visit_alerts_started, store_visit_days, vendor_lead_template_id, vendor_bulk_template_id,
-// vendor_scan_seconds, vendor_new_lead_days, active_vendor_numbers, vendors_alerts_off,
-// vendor_alerts_started: { source: { started_at, pairs } } }
+// GET /status -> { schema_problems, enabled, api_key_set, phone_format, worker_seconds, templates,
+// active_koc_contacts, active_vendor_contacts, vendors_paused, contacts_not_moved, pending_messages,
+// failed_messages, store_visit_alerts_started, store_visit_days, vendor_assignment_alerts_enabled,
+// vendor_templates_required, vendor_scan_seconds, vendor_new_lead_days, vendor_alerts_started }
 export function getAlertStatus() {
   return apiRequest(`${BASE}/status`, { reuseMs: 0 });
 }
 
-// ── Admin numbers (section 20) ──
-// GET /recipients -> [{ id, name, phone, is_active }], by name
-export function listRecipients() {
-  return apiRequest(`${BASE}/recipients`, { reuseMs: 0 });
+// ── Templates (section 29): one per alert type ──
+// GET /templates -> [{ alert_type, label, template_id, language, enabled, ready, source, parameters,
+// updated_by, updated_at }]
+export function listTemplates() {
+  return apiRequest(`${BASE}/templates`, { reuseMs: 0 });
 }
 
-// POST { name, phone } -> the number (201). 422: bad number; 409: already on the list
-export function addRecipient({ name, phone }) {
-  return apiRequest(`${BASE}/recipients`, { method: "POST", body: { name, phone } });
+// PATCH any of { template_id, language, enabled } -> the template. 422: on without an id
+export function updateTemplate(alertType, changes) {
+  return apiRequest(`${BASE}/templates/${enc(alertType)}`, { method: "PATCH", body: changes });
 }
 
-// PATCH any of { name, phone, is_active } -> the number (is_active: false pauses it)
-export function updateRecipient(id, changes) {
-  return apiRequest(`${BASE}/recipients/${enc(id)}`, { method: "PATCH", body: changes });
+// POST { contact_id } -> the message, sent now (also while the template is off or the contact paused)
+export function testTemplate(alertType, contactId) {
+  return apiRequest(`${BASE}/templates/${enc(alertType)}/test`, { method: "POST", body: { contact_id: contactId } });
+}
+
+// ── Contacts (the recipients): KOC (vendor_id null) and vendors' ──
+// GET /contacts?vendor_id=&koc=true|false&active=true|false -> [{ id, name, phone, vendor_id,
+// vendor_name, all_branches, branch_ids, is_active, alerts: { upload_summary, store_visit,
+// vendor_lead, vendor_bulk }, created_at, updated_at }]
+export function listContacts({ vendorId, koc, active } = {}) {
+  return apiRequest(`${BASE}/contacts`, { query: { vendor_id: vendorId, koc, active }, reuseMs: 0 });
+}
+
+// POST { name, phone, vendor_id?, all_branches?, branch_ids?, is_active?, alerts? } -> the contact (201).
+// 422: bad number, unknown vendor or branch, no branch; 409: its owner already has the number
+export function addContact(contact) {
+  return apiRequest(`${BASE}/contacts`, { method: "POST", body: contact });
+}
+
+// PATCH only the fields that changed (in alerts, only the toggles sent) -> the contact
+export function updateContact(id, changes) {
+  return apiRequest(`${BASE}/contacts/${enc(id)}`, { method: "PATCH", body: changes });
 }
 
 // DELETE -> 204 (messages already queued for it are still sent)
-export function deleteRecipient(id) {
-  return apiRequest(`${BASE}/recipients/${enc(id)}`, { method: "DELETE" });
+export function deleteContact(id) {
+  return apiRequest(`${BASE}/contacts/${enc(id)}`, { method: "DELETE" });
 }
 
-// POST /test { recipient_id, template: "upload_summary" | "visit" } -> the message, sent now
-export function testRecipient(id, template) {
-  return apiRequest(`${BASE}/test`, { method: "POST", body: { recipient_id: id, template } });
+// POST { template: alert type } -> the message, sent now
+export function testContact(id, template) {
+  return apiRequest(`${BASE}/contacts/${enc(id)}/test`, { method: "POST", body: { template } });
 }
 
-// ── Vendor numbers (section 25) ──
-// GET /vendors -> [{ vendor_id, vendor_name, vendor_active, alerts_enabled, active_numbers,
-// numbers: [{ id, vendor_id, name, phone, is_active }] }]
+// ── Vendors ──
+// GET /vendors -> [{ vendor_id, vendor_name, vendor_active, paused, contacts, active_contacts }]
 export function listVendorAlerts() {
   return apiRequest(`${BASE}/vendors`, { reuseMs: 0 });
 }
 
-// POST { name, phone } -> the number (201). 422: bad number; 409: this vendor already has it
-export function addVendorNumber(vendorId, { name, phone }) {
-  return apiRequest(`${BASE}/vendors/${enc(vendorId)}/numbers`, { method: "POST", body: { name, phone } });
-}
-
-// PATCH any of { name, phone, is_active } -> the number
-export function updateVendorNumber(id, changes) {
-  return apiRequest(`${BASE}/vendor-numbers/${enc(id)}`, { method: "PATCH", body: changes });
-}
-
-// DELETE -> 204
-export function deleteVendorNumber(id) {
-  return apiRequest(`${BASE}/vendor-numbers/${enc(id)}`, { method: "DELETE" });
-}
-
-// POST { template } -> the message, sent now (also while alerts are off or the number is paused)
-export function testVendorNumber(id, template) {
-  return apiRequest(`${BASE}/vendor-numbers/${enc(id)}/test`, { method: "POST", body: { template } });
-}
-
-// PUT { enabled }: the vendor's switch, for all its numbers
-export function setVendorAlerts(vendorId, enabled) {
-  return apiRequest(`${BASE}/vendors/${enc(vendorId)}/alerts`, { method: "PUT", body: { enabled } });
+// PUT { paused }: none of the vendor's contacts gets alerts while paused (toggles are kept)
+export function setVendorPaused(vendorId, paused) {
+  return apiRequest(`${BASE}/vendors/${enc(vendorId)}/paused`, { method: "PUT", body: { paused } });
 }
 
 // ── Logs ──
@@ -90,7 +90,8 @@ export function retryMessage(id) {
   return apiRequest(`${BASE}/messages/${enc(id)}/retry`, { method: "POST" });
 }
 
-// GET /log?kind=admin_number|vendor_number|vendor_alerts&vendor_id=&page=&page_size=, newest first
+// GET /log?kind=contact|template|vendor_paused (older rows: admin_number|vendor_number|vendor_alerts)
+// &vendor_id=&number_id=&page=&page_size=, newest first
 export function listChangeLog({ page = 1, pageSize = 25, kind, vendorId } = {}) {
   return apiRequest(`${BASE}/log`, { query: { ...paging(page, pageSize), kind, vendor_id: vendorId }, reuseMs: 0 });
 }

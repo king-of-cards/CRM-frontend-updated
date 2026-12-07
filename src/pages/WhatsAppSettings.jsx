@@ -1,136 +1,110 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { History, ScrollText, ShieldCheck, Store, Users } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout.jsx";
 import { useAuth } from "../auth/useAuth.js";
 import MessageLog from "../components/whatsapp/MessageLog.jsx";
 import { ChangeLog, StoreVisitLog } from "../components/whatsapp/AlertLogs.jsx";
-import NumberList, { Switch } from "../components/whatsapp/NumberList.jsx";
 import StatusCard from "../components/whatsapp/StatusCard.jsx";
+import TemplatesCard from "../components/whatsapp/TemplatesCard.jsx";
+import RecipientsTable, { VendorPauses } from "../components/whatsapp/RecipientsTable.jsx";
+import { templatesByType, sortContacts } from "../components/whatsapp/whatsappUtils.js";
 import { apiErrorText } from "../api/errors.js";
+import { listBranches } from "../api/branches.js";
 import {
-  addRecipient, addVendorNumber, deleteRecipient, deleteVendorNumber, getAlertStatus, listRecipients,
-  listVendorAlerts, setVendorAlerts, testRecipient, testVendorNumber, updateRecipient, updateVendorNumber,
+  addContact, deleteContact, getAlertStatus, listContacts, listTemplates, listVendorAlerts, setVendorPaused,
+  testContact, testTemplate, updateContact, updateTemplate,
 } from "../api/whatsappAlerts.js";
 
-// WhatsApp settings (docs/API_REFERENCE.md sections 20 and 25). Admins change everything; view-only
+// WhatsApp settings (docs/API_REFERENCE.md sections 20, 25 and 29). Admins change everything; view-only
 // logins read it (App.jsx); vendor and Dhruva logins never get here. The status card, then tabs:
-// the numbers (admin numbers, then one card per active vendor), the change log, the message log and
-// the store visits. Errors (422 bad number, 409 already on the list, 400 key or template missing) are
+// Recipients (templates, the recipients matrix, the vendors' pause switches), the change log, the
+// message log and the store visits. Errors (409 duplicate, 422, 400 key or template missing) are
 // shown as the API returns them.
 
 const TABS = [
-  { id: "numbers", label: "Numbers", Icon: Users },
+  { id: "recipients", label: "Recipients", Icon: Users },
   { id: "changes", label: "Change log", Icon: History },
   { id: "messages", label: "Message log", Icon: ScrollText },
   { id: "visits", label: "Store visits", Icon: Store },
 ];
 
-const replaceIn = (list, item) => list.map((x) => (x.id === item.id ? item : x));
-
-function Card({ title, subtitle, right, children }) {
-  return (
-    <section className="mt-4 rounded-2xl bg-white ring-1 ring-gray-100 shadow-sm shadow-gray-200/60">
-      <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 sm:px-6 sm:pt-5">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-          {subtitle && <p className="mt-0.5 text-sm text-gray-500">{subtitle}</p>}
-        </div>
-        {right}
-      </div>
-      <div className="px-4 pb-5 pt-3 sm:px-6">{children}</div>
-    </section>
-  );
-}
+const asList = (v) => (Array.isArray(v) ? v : []);
+const replaceIn = (list, item, key = "id") => (list ?? []).map((x) => (x[key] === item[key] ? { ...x, ...item } : x));
 
 export default function WhatsAppSettings() {
   const { canEdit } = useAuth();
-  const [tab, setTab] = useState("numbers");
+  const [tab, setTab] = useState("recipients");
   const [status, setStatus] = useState(null);
   const [statusError, setStatusError] = useState("");
-  const [recipients, setRecipients] = useState(null); // null while loading
-  const [vendors, setVendors] = useState(null); // [{ vendor_id, vendor_name, vendor_active, alerts_enabled, numbers }]
-  const [loadError, setLoadError] = useState("");
-  const [switchBusy, setSwitchBusy] = useState({});
-  const [switchError, setSwitchError] = useState(null); // { vendorId, text }
+  const [templates, setTemplates] = useState(null); // null while loading
+  const [templatesError, setTemplatesError] = useState("");
+  const [contacts, setContacts] = useState(null);
+  const [contactsError, setContactsError] = useState("");
+  const [vendors, setVendors] = useState(null); // [{ vendor_id, vendor_name, vendor_active, paused, contacts, active_contacts }]
+  const [vendorsError, setVendorsError] = useState("");
+  const [branches, setBranches] = useState(() => asList(listBranches.peek()?.branches));
 
   const loadStatus = useCallback(() => {
     getAlertStatus()
       .then((s) => { setStatus(s); setStatusError(""); })
       .catch((err) => setStatusError(apiErrorText(err)));
   }, []);
+  const loadVendors = useCallback(() => {
+    listVendorAlerts()
+      .then((v) => { setVendors(asList(v)); setVendorsError(""); })
+      .catch((err) => setVendorsError(apiErrorText(err)));
+  }, []);
 
   useEffect(() => {
     loadStatus();
-    listRecipients().then(setRecipients).catch((err) => setLoadError(apiErrorText(err)));
-    listVendorAlerts().then(setVendors).catch((err) => setLoadError(apiErrorText(err)));
-  }, [loadStatus]);
+    loadVendors();
+    listTemplates().then((t) => setTemplates(asList(t))).catch((err) => setTemplatesError(apiErrorText(err)));
+    listContacts().then((c) => setContacts(sortContacts(asList(c)))).catch((err) => setContactsError(apiErrorText(err)));
+    // Branch names (the Branches page; view-only logins may not get them: ids are shown instead)
+    listBranches().then((b) => setBranches(asList(b?.branches))).catch(() => {});
+  }, [loadStatus, loadVendors]);
 
-  // ── Admin numbers ──
-  const admin = {
-    onAdd: async (form) => {
-      const created = await addRecipient(form);
-      setRecipients((list) => [...(list ?? []), created].sort((a, b) => String(a.name).localeCompare(String(b.name))));
-      loadStatus();
-    },
-    onUpdate: async (n, changes) => {
-      const updated = await updateRecipient(n.id, changes);
-      setRecipients((list) => replaceIn(list, updated));
-      loadStatus();
-    },
-    onRemove: async (n) => {
-      await deleteRecipient(n.id);
-      setRecipients((list) => list.filter((x) => x.id !== n.id));
-      loadStatus();
-    },
-    onTest: (n, template) => testRecipient(n.id, template),
+  const byType = useMemo(() => templatesByType(templates), [templates]);
+
+  // After a change to contacts: the status counts and the vendors' contact counts follow
+  const afterContactChange = () => {
+    loadStatus();
+    loadVendors();
   };
 
-  // ── Vendor numbers ──
-  const patchVendor = (vendorId, fn) =>
-    setVendors((list) => list.map((v) => (v.vendor_id === vendorId ? fn(v) : v)));
-  const vendorHandlers = (v) => ({
-    onAdd: async (form) => {
-      const created = await addVendorNumber(v.vendor_id, form);
-      patchVendor(v.vendor_id, (x) => ({ ...x, numbers: [...(x.numbers ?? []), created] }));
-      loadStatus();
+  const contactHandlers = {
+    onAdd: async (body) => {
+      const created = await addContact(body);
+      setContacts((list) => sortContacts([...(list ?? []), created]));
+      afterContactChange();
     },
-    onUpdate: async (n, changes) => {
-      const updated = await updateVendorNumber(n.id, changes);
-      patchVendor(v.vendor_id, (x) => ({ ...x, numbers: replaceIn(x.numbers ?? [], updated) }));
-      loadStatus();
+    onUpdate: async (c, changes) => {
+      const updated = await updateContact(c.id, changes);
+      setContacts((list) => sortContacts(replaceIn(list, updated && typeof updated === "object" && updated.id != null ? updated : { ...c, ...changes })));
+      afterContactChange();
     },
-    onRemove: async (n) => {
-      await deleteVendorNumber(n.id);
-      patchVendor(v.vendor_id, (x) => ({ ...x, numbers: (x.numbers ?? []).filter((y) => y.id !== n.id) }));
-      loadStatus();
+    onRemove: async (c) => {
+      await deleteContact(c.id);
+      setContacts((list) => (list ?? []).filter((x) => x.id !== c.id));
+      afterContactChange();
     },
-    onTest: (n, template) => testVendorNumber(n.id, template),
-  });
+    onTest: (c, template) => testContact(c.id, template),
+  };
 
-  async function toggleVendor(v) {
-    const next = !v.alerts_enabled;
-    const question = next
-      ? `Turn on WhatsApp alerts for ${v.vendor_name}? Its numbers that are on will get alerts again.`
-      : `Turn off WhatsApp alerts for ${v.vendor_name}? None of its numbers will get alerts (the admin numbers still do), and alerts missed meanwhile are not sent later.`;
-    if (!window.confirm(question)) return;
-    setSwitchBusy((b) => ({ ...b, [v.vendor_id]: true }));
-    setSwitchError(null);
-    try {
-      const res = await setVendorAlerts(v.vendor_id, next);
-      patchVendor(v.vendor_id, (x) => ({ ...x, ...(res && typeof res === "object" ? res : {}), alerts_enabled: res?.alerts_enabled ?? next }));
-      loadStatus();
-    } catch (err) {
-      setSwitchError({ vendorId: v.vendor_id, text: apiErrorText(err) });
-    } finally {
-      setSwitchBusy((b) => ({ ...b, [v.vendor_id]: false }));
-    }
+  async function onTemplateUpdate(alertType, changes) {
+    const updated = await updateTemplate(alertType, changes);
+    setTemplates((list) => replaceIn(list, updated && updated.alert_type ? updated : { alert_type: alertType, ...changes }, "alert_type"));
+    loadStatus();
   }
 
-  const activeVendors = (vendors ?? []).filter((v) => v.vendor_active !== false);
-  const onCount = (list) => (list ?? []).filter((n) => n.is_active).length;
+  async function onPause(v, paused) {
+    const res = await setVendorPaused(v.vendor_id, paused);
+    setVendors((list) => replaceIn(list, { ...(res && typeof res === "object" ? res : {}), vendor_id: v.vendor_id, paused: res?.paused ?? paused }, "vendor_id"));
+    loadStatus();
+  }
 
   return (
-    <DashboardLayout title="WhatsApp settings" description="Who gets a WhatsApp alert about shared leads, store visits and assigned leads.">
+    <DashboardLayout title="WhatsApp settings" description="Which alerts go out, with which KwikEngage templates, and who gets them.">
       {!canEdit && (
         <p className="mt-6 inline-flex items-center gap-2 rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600">
           <ShieldCheck size={14} aria-hidden="true" /> View only: you can read these settings; an admin changes them.
@@ -155,61 +129,26 @@ export default function WhatsAppSettings() {
         ))}
       </div>
 
-      {tab === "numbers" && (
+      {tab === "recipients" && (
         <>
-          {loadError && <p className="mt-4 text-sm text-red-600" role="alert">Couldn’t load the numbers: {loadError}</p>}
-
-          <Card
-            title="Admin numbers"
-            subtitle={`Get the upload summary and store visit alerts of every Vendor → KOC and Dhruva → KOC lead.${recipients ? ` ${onCount(recipients)} of ${recipients.length} on.` : ""}`}
-          >
-            {recipients === null ? (
-              !loadError && <p className="text-sm text-gray-500">Loading…</p>
-            ) : (
-              <NumberList numbers={recipients} canEdit={canEdit} owner="the admin" emptyText="No admin numbers yet." {...admin} />
-            )}
-          </Card>
-
-          <h2 className="mt-8 text-sm font-semibold uppercase tracking-wider text-gray-500">Vendor numbers</h2>
-          <p className="mt-1 text-sm text-gray-500">
-            A vendor’s numbers get its upload summaries and store visits, and the leads assigned to it, while its alerts are on.
-          </p>
-          {vendors === null && !loadError && <p className="mt-3 text-sm text-gray-500">Loading…</p>}
-          {vendors && activeVendors.length === 0 && <p className="mt-3 text-sm text-gray-500">No active vendors.</p>}
-          {activeVendors.map((v) => {
-            const numbers = v.numbers ?? [];
-            return (
-              <Card
-                key={v.vendor_id}
-                title={v.vendor_name}
-                subtitle={
-                  v.alerts_enabled
-                    ? `Alerts on · ${onCount(numbers)} of ${numbers.length} numbers on`
-                    : "Alerts off: none of its numbers get alerts"
-                }
-                right={
-                  <span className="flex items-center gap-2 text-xs font-medium text-gray-600">
-                    Alerts
-                    <Switch
-                      checked={Boolean(v.alerts_enabled)}
-                      disabled={!canEdit || switchBusy[v.vendor_id]}
-                      onChange={() => toggleVendor(v)}
-                      label={`WhatsApp alerts for ${v.vendor_name}`}
-                    />
-                  </span>
-                }
-              >
-                {switchError?.vendorId === v.vendor_id && <p className="mb-2 text-sm text-red-600" role="alert">{switchError.text}</p>}
-                <NumberList
-                  numbers={numbers}
-                  canEdit={canEdit}
-                  owner={v.vendor_name}
-                  emptyText="No numbers — this vendor gets no WhatsApp alerts"
-                  {...vendorHandlers(v)}
-                />
-              </Card>
-            );
-          })}
+          <TemplatesCard
+            templates={templates}
+            error={templatesError}
+            contacts={contacts ?? []}
+            canEdit={canEdit}
+            onUpdate={onTemplateUpdate}
+            onTest={(alertType, contactId) => testTemplate(alertType, contactId)}
+          />
+          <RecipientsTable
+            contacts={contacts}
+            error={contactsError}
+            vendors={vendors ?? []}
+            branches={branches}
+            templates={byType}
+            canEdit={canEdit}
+            {...contactHandlers}
+          />
+          <VendorPauses vendors={vendors} error={vendorsError} canEdit={canEdit} onPause={onPause} />
         </>
       )}
 

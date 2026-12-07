@@ -6,7 +6,7 @@ import { formatDateTime } from "../shared/dates.js";
 import { emptyBox, LogFilter, LogPager, LogSection } from "./LogParts.jsx";
 import { actionLabel, changeLines, LOG_KIND_FILTERS, logKindLabel, vendorNameOf, vendorOptions, VISIT_FLOWS, VISIT_STATES } from "./whatsappUtils.js";
 
-// The change log (who changed which number or switch, before → after) and the store visits ledger
+// The change log (who changed which recipient, template or vendor pause, before → after) and the store visits ledger
 // (docs section 20), newest first, times in India time.
 
 const PAGE_SIZE = 25;
@@ -39,7 +39,7 @@ export function ChangeLog({ vendors = [] }) {
     <LogSection
       icon={History}
       title="Change log"
-      subtitle="Who changed the numbers and vendor switches, newest first (India time)."
+      subtitle="Who changed the recipients, templates and vendor pauses, newest first (India time)."
       onRefresh={log.load}
       loading={log.loading}
       filters={
@@ -66,7 +66,7 @@ export function ChangeLog({ vendors = [] }) {
                     {actionLabel(e.action)}
                     <span className="text-gray-500"> · {logKindLabel(e.kind)}{vendor ? `: ${vendor}` : ""}</span>
                   </p>
-                  {changeLines(e).filter(Boolean).map((line) => (
+                  {changeLines(e, (id) => vendorNameOf(vendors, id)).filter(Boolean).map((line) => (
                     <p key={line} className="text-xs text-gray-600">{line}</p>
                   ))}
                 </div>

@@ -6,7 +6,7 @@ import { formatDateTime } from "../shared/dates.js";
 import { emptyBox, LogFilter, LogPager, LogSection } from "./LogParts.jsx";
 import { KIND_FILTERS, kindLabel, messageSummary, RECIPIENT_TYPES, vendorNameOf, vendorOptions } from "./whatsappUtils.js";
 
-// Message log (WhatsApp settings, docs section 20): every alert queued and what happened to it,
+// Message log (WhatsApp settings, docs sections 20 and 29): every alert queued and what happened to it,
 // newest first; filters: recipient type, vendor, kind. Delivered / Read come from KwikEngage's
 // delivery webhook; without it, sent messages stay "Accepted". Retry: admins only (canEdit).
 
@@ -117,7 +117,7 @@ export default function MessageLog({ vendors = [], canEdit = false }) {
                     <td className="px-4 py-2.5">
                       <p className="font-medium text-gray-900">{m.recipient_name}</p>
                       <p className="text-xs tabular-nums text-gray-500">{m.to_phone}</p>
-                      <p className="text-[11px] text-gray-400">{m.recipient_type === "vendor" ? `Vendor${vendor ? `: ${vendor}` : ""}` : "Admin"}</p>
+                      <p className="text-[11px] text-gray-400">{m.recipient_type === "vendor" ? `Vendor${vendor ? `: ${vendor}` : ""}` : "KOC"}</p>
                     </td>
                     <td className="px-4 py-2.5">
                       <p className="text-gray-900">{kindLabel(m.kind)}</p>
