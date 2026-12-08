@@ -81,6 +81,8 @@ export function navFor(user) {
     settings: role === "admin" || role === "vendor",
     // WhatsApp settings: admins change it, view-only logins read it; vendor and Dhruva logins never
     whatsapp: role === "admin" || role === "viewer",
+    // Already known (/already-with-koc, docs section 21): admins and view-only logins only
+    alreadyKnown: seesAdminData(user),
     // Notifications: admins and linked vendors (viewers' inbox is always empty; Dhruva: 403)
     bell: role === "admin" || linkedVendor,
     // The Lead flow toggle (all three flows): admins, viewers and linked vendors

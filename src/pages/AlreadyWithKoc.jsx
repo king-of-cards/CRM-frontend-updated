@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLoaded } from "../components/leads/usePagedList.js";
 import { useSearchParams } from "react-router";
-import { AlertTriangle, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Camera, ClipboardList, Globe, Handshake, RefreshCw, Star, Target, Upload, UserCheck, UserPlus, X, Zap } from "lucide-react";
 import DashboardLayout from "../components/layout/DashboardLayout.jsx";
 import PeriodFilter from "../components/dashboard/PeriodFilter.jsx";
+import { Kpi } from "../components/dashboard/DashboardParts.jsx";
 import MultiSelect from "../components/leads/MultiSelect.jsx";
 import ExportMenu from "../components/shared/ExportMenu.jsx";
 import { Pagination } from "../components/leads/LeadKit.jsx";
@@ -17,6 +18,7 @@ import { kpiGridCols } from "../components/shared/kpiGrid.js";
 import { todayIst } from "./dashboardPeriod.js";
 import {
   FLOWS,
+  KPI_GRADIENTS,
   MATCHED_SOURCES,
   apiFilters,
   checkedFromText,
@@ -31,25 +33,29 @@ import {
   tileFilter,
 } from "./alreadyWithKocUtils.js";
 
-// Already with KOC (docs/API_REFERENCE.md section 21), in the Vendors → KOC flow: the new Vendor → KOC
-// and Dhruva → KOC leads that were not saved because KOC already had the phone. Admins and
-// view-only logins (vendor and Dhruva logins never get here: permissions.js). Read-only.
-// Filters live in the URL; times are India time.
+// Already known (/already-with-koc, docs/API_REFERENCE.md section 21), a sidebar page: the new
+// Vendor → KOC and Dhruva → KOC leads that were not saved because KOC already had the phone. Admins
+// and view-only logins (vendor and Dhruva logins never get here: permissions.js). Read-only.
+// Filters live in the URL; times are India time; the period defaults to Today.
 
 const selectCls =
   "min-h-10 rounded-full border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
 const pct = (n) => `${Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`;
 const num = (n) => Number(n ?? 0).toLocaleString("en-IN");
 
-function Card({ label, value, hint }) {
-  return (
-    <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-100">
-      <p className="text-xs font-medium text-gray-500">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-gray-500">{hint}</p>}
-    </div>
-  );
-}
+// Each KPI card's icon, by card key (the source cards use their top bar tab's icon)
+const KPI_ICONS = {
+  uploaded: Upload,
+  new_saved: UserPlus,
+  already_known: UserCheck,
+  kwik: Zap,
+  spin: Target,
+  whatsapp: Globe,
+  wedding: Camera,
+  wedding_planner: ClipboardList,
+  dhruva: Star,
+  vendor_to_koc: Handshake,
+};
 
 const asList = (v) => (Array.isArray(v) ? v : []);
 
@@ -59,9 +65,10 @@ function ErrorLine({ text, className = "" }) {
 
 export default function AlreadyWithKoc() {
   const [params, setParams] = useSearchParams();
-  const f = useMemo(() => filtersFromSearch(params), [params]);
+  const today = todayIst();
+  const f = useMemo(() => filtersFromSearch(params, today), [params, today]);
   const filters = useMemo(() => apiFilters(f), [f]);
-  const key = filtersToSearch(f).toString();
+  const key = filtersToSearch(f, today).toString();
 
   const [vendors, setVendors] = useState(() => asList(listKocVendors.peek()));
   const [exportError, setExportError] = useState("");
@@ -95,7 +102,7 @@ export default function AlreadyWithKoc() {
   // Change filters (back to page 1 unless the page itself changes)
   function update(changes) {
     const next = { ...f, page: 1, ...changes };
-    setParams(filtersToSearch(next), { replace: true });
+    setParams(filtersToSearch(next, today), { replace: true });
   }
 
   async function doExport(format) {
@@ -115,10 +122,11 @@ export default function AlreadyWithKoc() {
   const tiles = asList(stats?.by_vendor);
   const items = asList(list?.items);
   const vendorOptions = vendors.map((v) => ({ value: String(v.id), label: v.name }));
-  const anyFilter = Object.keys(filters).length > 0;
+  // Anything other than the defaults (Today, no other filter): Clear goes back to them
+  const anyFilter = key !== "";
 
   return (
-    <DashboardLayout title="Already with KOC" description="New Vendor → KOC and Dhruva → KOC leads that were not added because KOC already had the phone.">
+    <DashboardLayout title="Already known" description="New Vendor → KOC and Dhruva → KOC leads that were not added because KOC already had the phone.">
       <div className="space-y-5">
         {kwik && (
           <div
@@ -136,7 +144,7 @@ export default function AlreadyWithKoc() {
           <PeriodFilter
             alignStart
             period={{ all: !f.date_from && !f.date_to, from: f.date_from || f.date_to, to: f.date_to || f.date_from }}
-            today={todayIst()}
+            today={today}
             onChange={(p) => update(p.all ? { date_from: "", date_to: "" } : { date_from: p.from, date_to: p.to })}
           />
           <select aria-label="Flow" value={f.flow} onChange={(e) => update({ flow: e.target.value })} className={selectCls}>
@@ -167,7 +175,15 @@ export default function AlreadyWithKoc() {
           {statsAnswer.error && <ErrorLine text={`Key numbers: ${apiErrorText(statsAnswer.error)}`} className="mb-3" />}
           <div className={`grid gap-3 ${kpiGridCols(cards.length)}`}>
             {cards.map((c) => (
-              <Card key={c.key} label={c.label} value={stats ? c.value : "—"} hint={stats ? c.hint : ""} />
+              <Kpi
+                key={c.key}
+                icon={KPI_ICONS[c.key]}
+                label={c.label}
+                value={stats ? c.value : "—"}
+                hint={stats ? c.hint : ""}
+                gradient={KPI_GRADIENTS[c.key]}
+                loading={statsAnswer.loading && !stats}
+              />
             ))}
           </div>
           {stats && (

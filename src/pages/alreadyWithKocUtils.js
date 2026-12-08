@@ -26,13 +26,18 @@ export const DEFAULT_PAGE_SIZE = 25;
 const count = (n) => Number(n ?? 0).toLocaleString("en-IN");
 const pct = (n) => `${Number(n ?? 0).toLocaleString("en-IN", { maximumFractionDigits: 1 })}%`;
 
-// URL ?date_from=&date_to=&flow=&vendor_id=…&matched_source=…&page=&page_size= -> filters + paging
-export function filtersFromSearch(params) {
+// URL ?date_from=&date_to=&flow=&vendor_id=…&matched_source=…&page=&page_size= -> filters + paging.
+// The period: no date = Today (India time, `today`); ?period=all = All time (no dates sent).
+export function filtersFromSearch(params, today = "") {
   const flow = params.get("flow");
   const size = Number(params.get("page_size"));
+  const all = params.get("period") === "all";
+  const from = params.get("date_from") || "";
+  const to = params.get("date_to") || "";
+  const noDate = !all && !from && !to;
   return {
-    date_from: params.get("date_from") || "",
-    date_to: params.get("date_to") || "",
+    date_from: all ? "" : noDate ? today : from,
+    date_to: all ? "" : noDate ? today : to,
     flow: FLOWS.some((f) => f.value === flow) ? flow : "",
     vendor_id: params.getAll("vendor_id").filter(Boolean),
     matched_source: params.getAll("matched_source").filter((s) => MATCHED_SOURCES.some((m) => m.value === s)),
@@ -52,10 +57,16 @@ export function apiFilters(f) {
   return out;
 }
 
-// Filters + paging -> URL search params (page 1 and the default size are left out)
-export function filtersToSearch(f) {
+// Filters + paging -> URL search params (page 1, the default size and the default period, Today,
+// are left out; All time is ?period=all)
+export function filtersToSearch(f, today = "") {
   const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(apiFilters(f))) for (const item of [].concat(v)) params.append(k, item);
+  const isToday = Boolean(today) && f.date_from === today && f.date_to === today;
+  if (!f.date_from && !f.date_to) params.set("period", "all");
+  for (const [k, v] of Object.entries(apiFilters(f))) {
+    if (isToday && (k === "date_from" || k === "date_to")) continue;
+    for (const item of [].concat(v)) params.append(k, item);
+  }
   if (f.page > 1) params.set("page", String(f.page));
   if (f.page_size && f.page_size !== DEFAULT_PAGE_SIZE) params.set("page_size", String(f.page_size));
   return params;
@@ -78,7 +89,7 @@ export function kpiCardsOf(stats) {
   const s = stats ?? {};
   const bySource = new Map((s.by_source ?? []).map((b) => [b.source, b]));
   return [
-    { key: "uploaded", label: "Uploaded", value: count(s.uploaded_rows), hint: "New saved + already known" },
+    { key: "uploaded", label: "Uploaded", value: count(s.uploaded_rows) },
     { key: "new_saved", label: "New saved", value: count(s.new_saved) },
     { key: "already_known", label: "Already known", value: count(s.already_known), hint: `${pct(s.already_known_pct)} of uploaded` },
     ...MATCHED_SOURCES.map((m) => {
@@ -87,6 +98,20 @@ export function kpiCardsOf(stats) {
     }),
   ];
 }
+
+// Each KPI card's colour (the dashboards' Kpi gradient), by card key; the icons are in the page
+export const KPI_GRADIENTS = {
+  uploaded: "from-brand-600 to-brand-800",
+  new_saved: "from-teal-500 to-teal-700",
+  already_known: "from-amber-500 to-orange-600",
+  kwik: "from-sky-500 to-sky-700",
+  spin: "from-indigo-500 to-indigo-700",
+  whatsapp: "from-cyan-500 to-cyan-700",
+  wedding: "from-rose-500 to-rose-700",
+  wedding_planner: "from-violet-500 to-violet-700",
+  dhruva: "from-amber-400 to-amber-600",
+  vendor_to_koc: "from-emerald-500 to-emerald-700",
+};
 
 // "Kwik last synced 3 Dec 2026, 12:50 pm · 53,409 contacts" (India time) and whether to warn
 // (stale: no successful sync, or older than stale_after_minutes)

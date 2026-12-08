@@ -42,7 +42,7 @@ export function Panel({
 }
 
 // Phones: two cards per row, so the card is tighter (smaller padding, icon and number) below sm
-export function Kpi({ icon: Icon, label, value, delta, gradient, loading, to, onClick }) {
+export function Kpi({ icon: Icon, label, value, delta, gradient, loading, to, onClick, hint }) {
   const card = (
     <div className="group relative h-full overflow-hidden rounded-2xl bg-white p-3.5 sm:p-5 ring-1 ring-gray-100 shadow-sm shadow-gray-200/60 transition-shadow hover:shadow-lg hover:shadow-gray-200/80">
       {/* Corner glow in the card's colour */}
@@ -83,6 +83,8 @@ export function Kpi({ icon: Icon, label, value, delta, gradient, loading, to, on
           )}
         </div>
       )}
+      {/* Optional short note under the number (e.g. "12% of uploaded") */}
+      {hint && !loading && <p className="relative mt-0.5 text-[11px] text-gray-500">{hint}</p>}
     </div>
   );
   if (to) return <Link to={to} className="block h-full rounded-2xl focus-visible:outline-2 focus-visible:outline-brand-600">{card}</Link>;

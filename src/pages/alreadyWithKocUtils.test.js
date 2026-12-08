@@ -6,6 +6,7 @@ import {
   filtersToSearch,
   KPI_NOTE,
   kpiCardsOf,
+  KPI_GRADIENTS,
   kwikSyncText,
   MATCHED_SOURCES,
   matchedSourceLabel,
@@ -77,11 +78,26 @@ describe("page filters", () => {
       date_from: "2026-12-01", date_to: "2026-12-03", flow: "", vendor_id: ["2", "5"], matched_source: ["kwik"], page: 3, page_size: 25,
     });
   });
+  test("period: Today (India time) by default, ?period=all for All time; Today stays out of the URL", () => {
+    const today = "2026-12-08";
+    const def = filtersFromSearch(new URLSearchParams(""), today);
+    expect([def.date_from, def.date_to]).toEqual([today, today]);
+    expect(apiFilters(def)).toEqual({ date_from: today, date_to: today });
+    expect(filtersToSearch(def, today).toString()).toBe("");
+    const all = filtersFromSearch(new URLSearchParams("period=all"), today);
+    expect([all.date_from, all.date_to]).toEqual(["", ""]);
+    expect(apiFilters(all)).toEqual({});
+    expect(filtersToSearch(all, today).toString()).toBe("period=all");
+    const range = filtersFromSearch(new URLSearchParams("date_from=2026-12-01&date_to=2026-12-03"), today);
+    expect(filtersToSearch(range, today).toString()).toBe("date_from=2026-12-01&date_to=2026-12-03");
+    // Round trip: each period reads back the same
+    for (const f of [def, all, range]) expect(filtersFromSearch(filtersToSearch(f, today), today)).toEqual(f);
+  });
   test("API filters leave out empty ones; the URL keeps page and a non-default size", () => {
     const f = { date_from: "", date_to: "", flow: "dhruva", vendor_id: [], matched_source: ["spin", "kwik"], page: 2, page_size: 50 };
     expect(apiFilters(f)).toEqual({ flow: "dhruva", matched_source: ["spin", "kwik"] });
-    expect(filtersToSearch(f).toString()).toBe("flow=dhruva&matched_source=spin&matched_source=kwik&page=2&page_size=50");
-    expect(filtersToSearch({ ...f, page: 1, page_size: 25 }).toString()).toBe("flow=dhruva&matched_source=spin&matched_source=kwik");
+    expect(filtersToSearch(f).toString()).toBe("period=all&flow=dhruva&matched_source=spin&matched_source=kwik&page=2&page_size=50");
+    expect(filtersToSearch({ ...f, page: 1, page_size: 25 }).toString()).toBe("period=all&flow=dhruva&matched_source=spin&matched_source=kwik");
   });
   test("vendor tiles: Dhruva sets the flow, a vendor its id", () => {
     expect(tileFilter({ flow: "dhruva", vendor_id: null })).toEqual({ flow: "dhruva", vendor_id: [] });
@@ -103,7 +119,11 @@ describe("KPIs and Kwik freshness", () => {
       "Uploaded", "New saved", "Already known", "By Kwik", "By Spin", "By International", "By Wedding", "By Wedding planner",
       "By Dhruva → KOC", "By Vendors → KOC",
     ]);
+    expect(cards[0]).toEqual({ key: "uploaded", label: "Uploaded", value: "6" }); // no "New saved + already known" line
     expect(cards[2]).toMatchObject({ value: "3", hint: "50% of uploaded" });
+    // Every card has its own colour
+    for (const c of cards) expect(KPI_GRADIENTS[c.key]).toMatch(/^from-\S+ to-\S+$/);
+    expect(new Set(cards.map((c) => KPI_GRADIENTS[c.key])).size).toBe(cards.length);
     expect(cards[3]).toMatchObject({ value: "1", hint: "16.7% of uploaded" });
     expect(cards[4]).toMatchObject({ value: "0", hint: "0% of uploaded" });
     expect(matchedSourceLabel("wedding_planner")).toBe("Wedding planner");

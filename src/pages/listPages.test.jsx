@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { AuthContext } from "../auth/context.js";
 import { canEdit, isViewer, seesAdminData } from "../auth/permissions.js";
+import { periodLabel, todayIst } from "./dashboardPeriod.js";
 import { buildFilterButtons } from "../components/leads/filterButtons.js";
 import { activeCount, keysFor, readFilters, toApiQuery } from "../components/leads/leadFilters.js";
 import { activityDescription } from "../components/leads/activityUtils.js";
@@ -482,9 +483,10 @@ describe("Dhruva → KOC activity (who, when, field, old → new)", () => {
   });
 });
 
-// Already with KOC (Vendors → KOC flow; admins and view-only logins): the KPI cards, the date and
-// matched-source filters and an empty state are always there, also with 0 everywhere and no rows
-describe("Already with KOC with nothing in it", () => {
+// Already known (/already-with-koc, a sidebar page; admins and view-only logins): the colourful KPI
+// cards, the date (Today by default) and matched-source filters and an empty state are always there,
+// also with 0 everywhere and no rows
+describe("Already known with nothing in it", () => {
   const page = (role) =>
     renderToString(
       <AuthContext.Provider value={authFor(ROLES[role])}>
@@ -499,9 +501,13 @@ describe("Already with KOC with nothing in it", () => {
       const html = page(role);
       for (const label of ["Uploaded", "New saved", "Already known", "By Spin", "By Dhruva → KOC", "By Vendors → KOC"]) expect(html).toContain(label);
       expect(html).toContain("Re-uploads of a flow&#x27;s own leads count as already known (Dhruva → KOC, Vendors → KOC)");
-      expect(html).toMatch(/text-2xl[^>]*>0</);
+      expect(html).toMatch(/sm:text-3xl[^>]*>0</); // the dashboards' Kpi card
+      expect(html).toContain("from-amber-500 to-orange-600"); // Already known's colour
+      expect(html).toMatch(/<h1[^>]*>\s*Already known\s*<\/h1>/);
+      expect(html).not.toContain("New saved + already known");
       expect(html).not.toContain(">—<");
-      expect(html).toContain("All time"); // the date range filter
+      expect(html).toContain(periodLabel(todayIst(), todayIst())); // the date range filter: Today (India time) by default
+      expect(html).not.toContain("All time");
       expect(html).toContain("Matched source");
       expect(html).toContain("No leads were refused for these filters.");
       expect(html).not.toContain("Loading leads");

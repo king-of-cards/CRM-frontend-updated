@@ -20,7 +20,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useAuth } from "../../auth/useAuth.js";
-import { navFor, seesAdminData, visibleSources } from "../../auth/permissions.js";
+import { navFor, visibleSources } from "../../auth/permissions.js";
 import { ViewOnlyBadge, ViewOnlyToast } from "../shared/ViewOnly.jsx";
 import LeadFlowToggle from "../dashboard/LeadFlowToggle.jsx";
 import DhruvaDirectionSwitch from "../dashboard/DhruvaDirectionSwitch.jsx";
@@ -38,6 +38,7 @@ import { preloadRoute } from "../../routeLoaders.js";
 // Only pages that exist. Add Customers / Orders here once their pages are built.
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/already-with-koc", label: "Already known", icon: UserCheck, navKey: "alreadyKnown" },
   { to: "/users", label: "Team", icon: UserCog, navKey: "team" },
   { to: "/settings", label: "Settings", icon: Settings, navKey: "settings" },
     { to: "/whatsapp-settings", label: "WhatsApp settings", icon: MessageCircle, navKey: "whatsapp" }, 
@@ -58,7 +59,6 @@ const TAB_ICONS = {
   "/vendor-to-koc": Handshake,
   "/dhruva-leads": Star,
   "/koc-to-dhruva": Send,
-  "/already-with-koc": UserCheck,
 };
 
 const STORAGE_KEY = "crm-sidebar-collapsed";
@@ -91,7 +91,7 @@ export default function DashboardLayout({
   const direction = dhruvaDirectionOf(location.pathname, location.search);
   // Vendor logins: only their sources' tabs, and the flows named after their vendor
   const labels = flowLabels(isVendor ? user?.vendor : null);
-  const visibleTabs = tabsFor(flow, direction, { sources: visibleSources(user), labels, adminData: seesAdminData(user) }).map((t) => ({ ...t, icon: TAB_ICONS[t.path] }));
+  const visibleTabs = tabsFor(flow, direction, { sources: visibleSources(user), labels }).map((t) => ({ ...t, icon: TAB_ICONS[t.path] }));
   const showDirection = flow === "dhruva" && FLOW_PAGES.includes(location.pathname);
   // Dashboard: switch ?direction in place (keeping the period); a list: open the other list
   function chooseDirection(value) {
