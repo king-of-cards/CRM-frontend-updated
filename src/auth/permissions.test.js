@@ -51,8 +51,16 @@ describe("role flags", () => {
 });
 
 describe("redirectFor (route guard)", () => {
-  test("viewers are sent to the dashboard from Team, Settings and Branches only", () => {
-    for (const path of ["/users", "/settings", "/branches"]) expect(redirectFor(viewer, path)).toBe("/dashboard");
+  test("viewers are sent to the dashboard from Settings and Branches only (Team opens read-only)", () => {
+    for (const path of ["/settings", "/branches"]) expect(redirectFor(viewer, path)).toBe("/dashboard");
+    expect(redirectFor(viewer, "/users")).toBeNull();
+  });
+  test("Already with KOC: admins and viewers; vendor and Dhruva logins never", () => {
+    expect(redirectFor(admin, "/already-with-koc")).toBeNull();
+    expect(redirectFor(viewer, "/already-with-koc")).toBeNull();
+    expect(redirectFor(vendor, "/already-with-koc")).toBe("/dashboard");
+    expect(redirectFor(unlinkedVendor, "/already-with-koc")).toBe("/dashboard");
+    expect(redirectFor(dhruva, "/already-with-koc")).toBe("/dashboard?flow=dhruva");
   });
   test("viewers open the dashboard, every lead section and Explore all fields", () => {
     for (const path of ["/dashboard", "/leads/spin", "/leads/international", "/leads/wedding", "/leads/wedding-planner", "/vendor-to-koc", "/dhruva-leads", "/koc-to-dhruva", "/leads"]) {
@@ -86,18 +94,18 @@ describe("redirectFor (route guard)", () => {
 });
 
 describe("navFor (role-based visibility)", () => {
-  test("viewer: flow toggle and View only badge; no Team, Settings or bell", () => {
-    expect(navFor(viewer)).toEqual({ team: false, settings: false, whatsapp: false, bell: false, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: true });
+  test("viewer: Team (read-only), flow toggle and View only badge; no Settings or bell", () => {
+    expect(navFor(viewer)).toEqual({ team: true, settings: false, whatsapp: true, alreadyKnown: true, bell: false, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: true });
   });
   test("admin: everything except the badge", () => {
-    expect(navFor(admin)).toEqual({ team: true, settings: true, whatsapp: true, bell: true, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: false });
+    expect(navFor(admin)).toEqual({ team: true, settings: true, whatsapp: true, alreadyKnown: true, bell: true, flowToggle: true, dhruvaFlow: true, viewOnlyBadge: false });
   });
   test("vendor: Settings, bell and toggle when linked; no Team, never the Dhruva flow", () => {
-    expect(navFor(vendor)).toEqual({ team: false, settings: true, whatsapp: false, bell: true, flowToggle: true, dhruvaFlow: false, viewOnlyBadge: false });
-    expect(navFor(unlinkedVendor)).toMatchObject({ bell: false, flowToggle: false, dhruvaFlow: false, settings: true });
+    expect(navFor(vendor)).toEqual({ team: false, settings: true, whatsapp: false, alreadyKnown: false, bell: true, flowToggle: true, dhruvaFlow: false, viewOnlyBadge: false });
+    expect(navFor(unlinkedVendor)).toMatchObject({ alreadyKnown: false, bell: false, flowToggle: false, dhruvaFlow: false, settings: true });
   });
   test("Dhruva: none of them (only their own flow)", () => {
-    expect(navFor(dhruva)).toEqual({ team: false, settings: false, whatsapp: false, bell: false, flowToggle: false, dhruvaFlow: true, viewOnlyBadge: false });
+    expect(navFor(dhruva)).toEqual({ team: false, settings: false, whatsapp: false, alreadyKnown: false, bell: false, flowToggle: false, dhruvaFlow: true, viewOnlyBadge: false });
   });
 });
 

@@ -5,16 +5,13 @@ import LazyCharts from "../components/dashboard/LazyCharts.jsx";
 import { BarListSkeleton, ChartSkeleton } from "../components/shared/Skeleton.jsx";
 import {
   AlarmClock,
-  BadgeCheck,
   Calculator,
-  Clock,
   Filter as FunnelIcon,
   Handshake,
   Inbox,
   Flame,
   Send,
   PieChart as PieIcon,
-  ThumbsUp,
   Wallet,
   IndianRupee,
   Sparkles,
@@ -47,6 +44,8 @@ import {
   dhruvaTile,
 } from "./vendorToKocDashboard.js";
 import { useVendors } from "../components/leads/InlineCrm.jsx";
+import UpdateCounts from "../components/leads/UpdateCounts.jsx";
+import { updateCountsOf, updateStatusesOf } from "../components/leads/updateCounts.js";
 
 // Vendors → KOC dashboard (GET /analytics/vendor-to-koc), in the style of the KOC → Vendors one.
 // Admins: every card. Vendor logins: what the API returns for them, over their own leads (the
@@ -188,24 +187,6 @@ export default function VendorToKocDashboard({ period, refreshKey, isAdmin }) {
               gradient="from-brand-600 to-brand-800"
               loading={kpiLoading}
             />
-            {/* Pending (kpis.pending, every login; d.pending from an older API) opens the pending list */}
-            <Kpi
-              icon={Clock}
-              label="Pending"
-              value={num(d?.kpis?.pending ?? d?.pending)}
-              to={kpiLinks.pending}
-              gradient="from-amber-400 to-amber-600"
-              loading={kpiLoading}
-            />
-            {/* The six KPIs (kpis, docs section 9) over the period's leads; vendors: their own */}
-            <Kpi
-              icon={ThumbsUp}
-              label="Interested"
-              value={num(d?.kpis?.interested)}
-              to={kpiLinks.interested}
-              gradient="from-violet-500 to-violet-700"
-              loading={kpiLoading}
-            />
             <Kpi
               icon={IndianRupee}
               label="Quoted amount"
@@ -264,17 +245,18 @@ export default function VendorToKocDashboard({ period, refreshKey, isAdmin }) {
                   gradient="from-rose-500 to-rose-700"
                   loading={kpiLoading}
                 />
-                <Kpi
-                  icon={BadgeCheck}
-                  label="Converted"
-                  value={num(d?.kpis?.converted ?? d?.converted)}
-                  to={kpiLinks.converted}
-                  gradient="from-emerald-500 to-brand-700"
-                  loading={kpiLoading}
-                />
               </>
             )}
           </section>
+
+          {/* The Update cards over the period's leads (vendors: their own), adding up to Total
+              leads; each opens the list with that Update and the period */}
+          <UpdateCounts
+            className="mt-3"
+            counts={updateCountsOf(d ? { ...d.kpis, pending: d.kpis?.pending ?? d.pending } : null, d?.kpis?.total ?? d?.received)}
+            loading={kpiLoading}
+            actionFor={(key) => ({ to: kocListLink({ update_status: updateStatusesOf(key) }, period) })}
+          />
 
           {/* ── Per vendor (admin): every active vendor (zeros as "—"), inactive ones with leads
               (badge), and Dhruva as a partner ── */}

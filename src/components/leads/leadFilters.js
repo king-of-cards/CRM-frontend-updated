@@ -235,7 +235,7 @@ export const ORIGIN_LABELS = {
   added: "Added",
   imported: "Imported",
 };
-// Update (update_status): "pending" (no update yet) and the 7 values, as Vendors → KOC
+// Update (update_status): "pending" (no update yet) and the 8 values, as Vendors → KOC
 export const UPDATE_LABELS = {
   pending: "Pending",
   converted: "Converted",
@@ -243,6 +243,7 @@ export const UPDATE_LABELS = {
   purchased_elsewhere: "Already purchased somewhere else",
   purchased_with_us: "Already purchased with us",
   will_call_back: "Will call back",
+  did_not_pick_call: "Did not pick call",
   interested: "Interested",
   not_interested: "Not interested",
 };

@@ -1,12 +1,13 @@
 // CRM outcomes under each Dashboard source tile (docs/API_REFERENCE.md section 9, `outcomes`).
 // Pure helpers, no React.
-//   PENDING  40      INTERESTED  12      CONVERTED  5
 //   QUOTATION AMOUNT  ₹2.4 L · 6 quotes      CONVERSION AMOUNT  ₹1.8 L · 4
+// (Pending / Interested / Converted are the Update cards above the tiles, not repeated here.)
 // Each value links to the source's list with the matching filter and the Dashboard's period.
 // A value that is 0, or a source with no outcomes (spin when the workflow DB can't be read),
 // shows "—" and isn't a link.
 
 import { AOV_FILTERS } from "./aov.js";
+import { OTHER_KEYS, OTHERS, UPDATE_KEYS } from "../components/leads/updateCounts.js";
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 
@@ -25,30 +26,9 @@ const quotes = (n) => `${count(n)} ${n === 1 ? "quote" : "quotes"}`;
 // wide: an amount cell (takes more room on the tile)
 export function outcomeCells(outcome) {
   const o = outcome ?? null;
-  const pending = o?.pending ?? 0;
-  const interested = o?.interested ?? 0;
-  const converted = o?.converted ?? 0;
   const quoted = o?.quoted_count ?? 0;
   const conversions = o?.conversion_count ?? 0;
   return [
-    {
-      key: "pending",
-      label: "PENDING",
-      text: pending ? count(pending) : "—",
-      filter: pending ? { update_status: "pending" } : null,
-    },
-    {
-      key: "interested",
-      label: "INTERESTED",
-      text: interested ? count(interested) : "—",
-      filter: interested ? { update_status: "interested" } : null,
-    },
-    {
-      key: "converted",
-      label: "CONVERTED",
-      text: converted ? count(converted) : "—",
-      filter: converted ? { update_status: "converted" } : null,
-    },
     {
       key: "quoted",
       label: "QUOTATION AMOUNT",
@@ -67,8 +47,12 @@ export function outcomeCells(outcome) {
 }
 
 // The list page URL: the filter, then the Dashboard's period (no dates for All time)
+// (a list value repeats the parameter: update_status=a&update_status=b)
 export function outcomeLink(path, filter, period) {
-  const params = new URLSearchParams(filter);
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filter ?? {})) {
+    for (const v of Array.isArray(value) ? value : [value]) params.append(key, v);
+  }
   if (!period.all) {
     params.set("date_from", period.from);
     params.set("date_to", period.to);
@@ -87,8 +71,11 @@ const SOURCE_LABELS = { spin: "Spin leads", whatsapp: "International", wedding: 
 
 // The list filter and the count behind each chooser KPI. "aov": exactly the leads AOV averages
 // (converted, with a conversion amount).
+// Each of the 9 Update values (pending, interested, … not_converted): update_status=<key>;
+// "others": its four values (update_status repeated), the count their sum.
 const KPI_KINDS = {
-  pending: { filter: { update_status: "pending" }, count: (o) => o.pending ?? 0 },
+  ...Object.fromEntries(UPDATE_KEYS.map((key) => [key, { filter: { update_status: key }, count: (o) => o[key] ?? 0 }])),
+  [OTHERS]: { filter: { update_status: OTHER_KEYS }, count: (o) => OTHER_KEYS.reduce((s, k) => s + Number(o[k] ?? 0), 0) },
   quotes: { filter: { quote: "has" }, count: (o) => o.quotes_count ?? o.quoted_count },
   hot: { filter: { hot: "yes" }, count: (o) => o.hot_count ?? 0 },
   aov: { filter: AOV_FILTERS, count: (o) => o.conversion_amount_count ?? 0 },
@@ -116,11 +103,10 @@ export function singleSourceKpiLinks(source, period) {
   const link = (filter) => outcomeLink(path, filter, period);
   return {
     total: link({}),
-    pending: link({ update_status: "pending" }),
-    interested: link({ update_status: "interested" }),
-    not_interested: link({ update_status: "not_interested" }),
+    // The 9 Update counts: pending, interested, will_call_back, did_not_pick_call, … not_converted
+    ...Object.fromEntries(UPDATE_KEYS.map((key) => [key, link({ update_status: key })])),
+    [OTHERS]: link({ update_status: OTHER_KEYS }),
     quoted: link({ quote: "has" }),
-    converted: link({ update_status: "converted" }),
     conversion: link({ conversion: "has" }),
     aov: link(AOV_FILTERS),
     quotes: link({ quote: "has" }),

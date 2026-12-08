@@ -17,6 +17,7 @@ import {
   UserCog,
   X,
   MessageCircle,
+  UserCheck,
 } from "lucide-react";
 import { useAuth } from "../../auth/useAuth.js";
 import { navFor, visibleSources } from "../../auth/permissions.js";
@@ -37,6 +38,7 @@ import { preloadRoute } from "../../routeLoaders.js";
 // Only pages that exist. Add Customers / Orders here once their pages are built.
 const navItems = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/already-with-koc", label: "Already known", icon: UserCheck, navKey: "alreadyKnown" },
   { to: "/users", label: "Team", icon: UserCog, navKey: "team" },
   { to: "/settings", label: "Settings", icon: Settings, navKey: "settings" },
     { to: "/whatsapp-settings", label: "WhatsApp settings", icon: MessageCircle, navKey: "whatsapp" }, 

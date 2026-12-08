@@ -6,6 +6,7 @@ import {
   budgetText,
   crmChanges,
   crmFormOf,
+  convertedHint,
   dashboardKpiCards,
   daysSince,
   entryStatus,
@@ -59,13 +60,15 @@ describe("KOC → Dhruva KPI cards", () => {
   const by = Object.fromEntries(cards.map((c) => [c.key, c]));
   const dates = "date_from=2026-11-01&date_to=2026-11-21";
 
-  test("the nine cards, in order (no Potential value)", () => {
+  test("the six cards, in order (no Potential value; Converted is an Update card below, with its %)", () => {
     expect(cards.map((c) => c.label)).toEqual([
-      "Leads shared", "Pending", "Interested", "Quotes sent", "Quoted amount",
-      "Converted", "Conversion amount", "AOV", "Follow-ups due",
+      "Leads shared", "Quotes sent", "Quoted amount",
+      "Conversion amount", "AOV", "Follow-ups due",
     ]);
     expect(by.shared.value).toBe("120");
-    expect(by.converted.value).toBe("6 · 5%");
+    expect(by.converted).toBeUndefined();
+    expect(convertedHint(kpis)).toBe("5% of shared");
+    expect(convertedHint({ ...kpis, converted: 0 })).toBeNull();
     expect(by.aov.value).toBe("₹1.5 L");
     expect(by.potential_value).toBeUndefined();
     expect(dashboardKpiCards({ ...kpis, potential_value: 2520000 }, period).map((c) => c.key)).not.toContain("potential_value");
@@ -73,11 +76,8 @@ describe("KOC → Dhruva KPI cards", () => {
   });
   test("each opens the list with its exact filter and the period", () => {
     expect(by.shared.to).toBe(`/koc-to-dhruva?${dates}`);
-    expect(by.pending.to).toBe(`/koc-to-dhruva?update_status=pending&${dates}`);
-    expect(by.interested.to).toBe(`/koc-to-dhruva?update_status=interested&${dates}`);
     expect(by.quotes_sent.to).toBe(`/koc-to-dhruva?quote=has&${dates}`);
     expect(by.quoted_amount.to).toBe(`/koc-to-dhruva?quote=has&${dates}`);
-    expect(by.converted.to).toBe(`/koc-to-dhruva?update_status=converted&${dates}`);
     expect(by.conversion_amount.to).toBe(`/koc-to-dhruva?conversion=has&${dates}`);
     expect(by.aov.to).toBe(`/koc-to-dhruva?update_status=converted&conversion=has&${dates}`);
   });

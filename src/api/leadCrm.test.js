@@ -6,7 +6,7 @@ import { copyChanges, copyForm, copyOf, copySaveOptions } from "../components/le
 import { STATUSES } from "../components/vendorToKoc/kocUtils.js";
 
 describe("Update (replaces Interest / Converted)", () => {
-  test("the same 7 values and labels as Vendors → KOC, in the same order", () => {
+  test("the same 8 values and labels as Vendors → KOC, in the same order", () => {
     expect(UPDATE_OPTIONS.map((o) => [o.value, o.label])).toEqual(STATUSES.map((s) => [s.value, s.label]));
   });
   test("null, empty and 'pending' are Pending", () => {

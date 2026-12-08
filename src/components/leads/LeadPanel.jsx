@@ -29,6 +29,7 @@ import AlsoInBadges from "./AlsoInBadges.jsx";
 import { alsoInPlaces, alsoInLine } from "./alsoIn.js";
 import { formatDateTime, formatDay, personName } from "../shared/dates.js";
 import PayoutField from "./PayoutField.jsx";
+import { asksFollowUp, withUpdate } from "./followUp.js";
 import { payoutText, payoutValues, percentError } from "./payout.js";
 
 // Who last saved the CRM details (docs section 5: crm.updated_by_name, "Deleted user" from the
@@ -99,6 +100,7 @@ function formFrom(crm) {
     conversion_amount: crm?.conversion_amount != null ? String(crm.conversion_amount) : "",
     payout_percent: crm?.payout_percent != null ? String(crm.payout_percent) : "",
     notes: crm?.notes ?? "",
+    follow_up_date: crm?.follow_up_date ?? "",
   };
 }
 
@@ -173,6 +175,7 @@ export default function LeadPanel({ lead, onClose, onSaved }) {
       // Payout: % of the conversion amount, and the rupees that works out to (admins only)
       ...payoutValues(f.conversion_amount, f.payout_percent),
       notes: f.notes,
+      follow_up_date: f.follow_up_date || null,
     });
     if (isAdmin && percentError(form.payout_percent)) {
       setError(percentError(form.payout_percent));
@@ -456,7 +459,10 @@ export default function LeadPanel({ lead, onClose, onSaved }) {
                 <span className="text-xs font-medium text-gray-600">Update</span>
                 <select
                   value={form.update_status}
-                  onChange={(e) => set("update_status", e.target.value)}
+                  onChange={(e) => {
+                    setForm((f) => withUpdate(f, e.target.value));
+                    setSaved(false);
+                  }}
                   className={`mt-1.5 ${fieldCls}`}
                 >
                   <option value="">{PENDING_UPDATE.label}</option>
@@ -467,6 +473,20 @@ export default function LeadPanel({ lead, onClose, onSaved }) {
                   ))}
                 </select>
               </label>
+
+              {/* Follow-up date: offered with "Did not pick call" (tomorrow by default, saved with it),
+                  and shown whenever the lead has one (docs sections 15 and 27) */}
+              {(asksFollowUp(form.update_status) || crm?.follow_up_date || form.follow_up_date) && (
+                <label className="mt-4 block">
+                  <span className="text-xs font-medium text-gray-600">Follow-up date</span>
+                  <DateInput
+                    type="date"
+                    value={form.follow_up_date}
+                    onChange={(e) => set("follow_up_date", e.target.value)}
+                    className={`mt-1.5 ${fieldCls}`}
+                  />
+                </label>
+              )}
 
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <label className="block">

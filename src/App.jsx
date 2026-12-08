@@ -23,6 +23,7 @@ const WhatsAppLeads = lazy(pageLoaders.whatsAppLeads);
 const VendorToKocLeads = lazy(pageLoaders.vendorToKocLeads);
 const DhruvaLeads = lazy(pageLoaders.dhruvaLeads);
 const KocToDhruvaLeads = lazy(pageLoaders.kocToDhruvaLeads);
+const AlreadyWithKoc = lazy(pageLoaders.alreadyWithKoc);
 
 
 // One tab per lead source (also listed in the top bar, in DashboardLayout.jsx)
@@ -115,10 +116,20 @@ function App() {
             </RequireAuth>
           }
         />
+        {/* Already with KOC (docs section 21): admins and view-only logins, in the Vendors → KOC flow */}
+        <Route
+          path="/already-with-koc"
+          element={
+            <RequireAuth role={["admin", "viewer"]}>
+              <AlreadyWithKoc />
+            </RequireAuth>
+          }
+        />
+        {/* Team: admins; view-only logins read the Vendors section and lead rules (docs section 22) */}
         <Route
           path="/users"
           element={
-            <RequireAuth role="admin">
+            <RequireAuth role={["admin", "viewer"]}>
               <Users />
             </RequireAuth>
           }
@@ -145,7 +156,8 @@ function App() {
         <Route
           path="/whatsapp-settings"
           element={
-            <RequireAuth role="admin">
+            // Admins change it; view-only logins read it (docs sections 20 and 25)
+            <RequireAuth role={["admin", "viewer"]}>
               <WhatsAppSettings />
             </RequireAuth>
           }

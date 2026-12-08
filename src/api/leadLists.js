@@ -1,4 +1,4 @@
-import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
+import { apiRequest, peek, peekFresh, REFERENCE_REUSE_MS } from "./client.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
 
 // The KOC → Vendors lead lists with the filters of docs/API_REFERENCE.md section 10 (repeatable
@@ -26,13 +26,13 @@ export function listQuery({ page, pageSize, filters = {}, sort, order }) {
 export function listLeads(source, query) {
   return apiRequest(withQuery(PATHS[source], query));
 }
-listLeads.peek = (source, query) => peek(withQuery(PATHS[source], query));
+listLeads.peek = (source, query) => peekFresh(withQuery(PATHS[source], query));
 
 // Stats over the filtered leads (Spin has none: use the list's total)
 export function getLeadStats(source, filters) {
   return apiRequest(withQuery(`${PATHS[source]}/stats`, filters));
 }
-getLeadStats.peek = (source, filters) => peek(withQuery(`${PATHS[source]}/stats`, filters));
+getLeadStats.peek = (source, filters) => peekFresh(withQuery(`${PATHS[source]}/stats`, filters));
 
 // Dropdown values: [{ value, count }] lists, spin branches [{ id, name, count }], vendors [{ id, name }]
 export function getFilterOptions(source) {

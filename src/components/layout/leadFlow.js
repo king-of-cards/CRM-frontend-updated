@@ -89,7 +89,8 @@ export function flowLabels(vendor) {
 
 // Tabs for a flow: { path, to, label }. The Dashboard tab keeps the active flow (and the
 // Dhruva direction). sources: the KOC → Vendors sources to show (vendor logins: theirs);
-// labels: flowLabels(…) for the Vendors → KOC tab's name.
+// labels: flowLabels(…) for the Vendors → KOC tab's name. (Already known is a sidebar page now,
+// not a tab.)
 export function tabsFor(flow, direction = DHRUVA_DIRECTION, { sources = null, labels = null } = {}) {
   const tabs =
     flow === "vendors" ? VENDOR_TABS : flow === "dhruva" ? DHRUVA_TABS : KOC_TABS;

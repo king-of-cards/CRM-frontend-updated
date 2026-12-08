@@ -1,4 +1,4 @@
-import { apiRequest, peek } from "./client.js";
+import { apiRequest, peekFresh } from "./client.js";
 
 // GET /api/v1/analytics/overview (admin only, cached 60 s on the server)
 // -> { totals, this_week, last_week, trend: [{ date, spin, whatsapp, wedding, wedding_planner }],
@@ -7,4 +7,4 @@ import { apiRequest, peek } from "./client.js";
 export function getAnalyticsOverview({ refresh = false } = {}) {
   return apiRequest("/analytics/overview", { query: { refresh: refresh || undefined } });
 }
-getAnalyticsOverview.peek = () => peek("/analytics/overview", { refresh: undefined });
+getAnalyticsOverview.peek = () => peekFresh("/analytics/overview", { refresh: undefined });

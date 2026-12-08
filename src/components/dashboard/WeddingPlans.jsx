@@ -23,6 +23,8 @@ import { kpiCards, pendingCardFilter } from "../leads/kpiCards.js";
 import CrmRowBadge from "../crmLeads/CrmRowBadge.jsx";
 import LeadFilterBar from "../leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../leads/useLeadFilters.js";
+import { useLoaded, usePagedList } from "../leads/usePagedList.js";
+import { describeWeddingPlan, suggestionsFrom, suggestQuery } from "../leads/searchMatch.js";
 
 // Wedding plans from the Wedding planner Google Sheet (latest save per Plan ID).
 
@@ -82,7 +84,6 @@ function PlanEvents({ plan }) {
 
 export default function WeddingPlans() {
   const { isAdmin, seesAll, canSeeLeads } = useAuth(); // sheet sync (isAdmin): admins only; admin filters (seesAll): admins and viewers
-  const [page, setPage] = useState(1);
   // Filters, kept in the URL; the same for the list, its stats and the export
   // Rows per page live in the URL too (?page_size=25)
   const { filters, query, queryKey, update, clear, apply, clearFilters, count, pageSize, setPageSize } =
@@ -90,55 +91,40 @@ export default function WeddingPlans() {
   const sortValue = filters.sort || SORTS[0].value;
   const listParams = (p) =>
     listQuery({ page: p, pageSize, filters: query, ...parseSort(sortValue) });
-  const [data, setData] = useState(
-    () => listLeads.peek(SOURCE, listParams(1)) ?? null,
-  );
-  const [stats, setStats] = useState(() => getLeadStats.peek(SOURCE, query) ?? null);
   const [options, setOptions] = useState(() => getFilterOptions.peek(SOURCE) ?? null);
-  const [loading, setLoading] = useState(
-    () => !listLeads.peek(SOURCE, listParams(1)),
-  );
-  const [error, setError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // One request per page (usePagedList.js); the stats over the same filters, at the same time
+  const { page, setPage, data, setData, loading, error: listError } = usePagedList({
+    enabled: canSeeLeads,
+    key: `${queryKey}|${sortValue}|${pageSize}`,
+    load: (p) => listLeads(SOURCE, listParams(p)),
+    peek: (p) => listLeads.peek(SOURCE, listParams(p)),
+    reloadKey,
+  });
+  const { data: stats } = useLoaded({
+    enabled: canSeeLeads,
+    key: queryKey,
+    load: () => getLeadStats(SOURCE, query),
+    peek: () => getLeadStats.peek(SOURCE, query),
+    reloadKey,
+    keep: false,
+  });
+  const error = listError ? { kind: "error", text: listError.message } : null;
+  const [openKey, setOpenKey] = useState(null); // a lead picked from the search suggestions
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listLeads(SOURCE, suggestQuery(query, q)).then((res) => suggestionsFrom(res, describeWeddingPlan)),
+    onPick: (item) => setOpenKey(item.key),
+  };
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   const { lastSync, syncing, message, sync } = useSheetSync(isAdmin ? SOURCE : null, reload); // sheet sync: admins only
-
-  // Any filter or sort change goes back to page 1
-  useEffect(() => setPage(1), [queryKey, sortValue, pageSize]);
 
   // Dropdown values (vendor logins: counted over their own leads)
   useEffect(() => {
     if (!canSeeLeads) return;
     getFilterOptions(SOURCE).then(setOptions).catch(() => {});
   }, [canSeeLeads, reloadKey]);
-
-  useEffect(() => {
-    if (!canSeeLeads) return;
-    let cancelled = false;
-    const params = listParams(page);
-    const cached = listLeads.peek(SOURCE, params);
-    if (cached) setData(cached);
-    setLoading(!cached);
-    listLeads(SOURCE, params)
-      .then((res) => {
-        if (!cancelled) {
-          setData(res);
-          setError(null);
-        }
-      })
-      .catch(
-        (err) => !cancelled && setError({ kind: "error", text: err.message }),
-      )
-      .finally(() => !cancelled && setLoading(false));
-    getLeadStats(SOURCE, query)
-      .then((s) => !cancelled && setStats(s))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSeeLeads, page, pageSize, queryKey, sortValue, reloadKey]);
 
   if (!canSeeLeads) return null;
   const items = data?.items ?? [];
@@ -180,6 +166,7 @@ export default function WeddingPlans() {
           sorts={SORTS}
           sortValue={sortValue}
           placeholder="Search name, phone, city, plan ID…"
+          suggest={suggest}
         />
       }
       footer={
@@ -195,6 +182,8 @@ export default function WeddingPlans() {
       }
     >
       <LeadTable
+        openKey={openKey}
+        onOpened={() => setOpenKey(null)}
         theme="wedding_planner"
         rows={items}
         rowKey={(p) => p.id}

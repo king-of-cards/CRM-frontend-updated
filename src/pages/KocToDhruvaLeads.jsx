@@ -19,6 +19,8 @@ import { toggleHotOptimistically } from "../components/leads/hotLeadToggle.js";
 import { CARD_AMOUNTS, Pagination, SectionShell } from "../components/leads/LeadKit.jsx";
 import LeadFilterBar from "../components/leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../components/leads/useLeadFilters.js";
+import { useLoaded, usePagedList } from "../components/leads/usePagedList.js";
+import { describeKocToDhruva, suggestionsFrom, suggestQuery } from "../components/leads/searchMatch.js";
 import { KOC_TO_DHRUVA } from "../components/leads/leadFilters.js";
 import { kpiCards, pendingCardFilter } from "../components/leads/kpiCards.js";
 import { AmountCell, UpdateCell } from "../components/leads/InlineCrm.jsx";
@@ -32,24 +34,15 @@ const BulkUploadDialog = lazy(() => import("../components/crmLeads/BulkUploadDia
 import { dateTimeText, dayText, dhruvaErrors } from "./dhruvaUtils.js";
 import { budgetText, quantityText, spinField } from "./kocToDhruvaUtils.js";
 import { SkeletonRows } from "../components/shared/Skeleton.jsx";
+import { KOC_TO_DHRUVA_SORTS, sortParams } from "../components/leads/listSorts.js";
 
 // KOC → Dhruva (docs/API_REFERENCE.md section 18): the spin leads shared with Dhruva by rule
 // (budget per card ≥ ₹70 or quantity ≥ 1000). Admins and Dhruva logins edit this section's CRM
 // details inline and in the panel; view-only logins read them; vendors never get here
 // (App.jsx / permissions.js). No Add lead or Bulk upload: rows come only from the rule.
 
-// "" = the API's default order (newest first)
-const SORTS = [
-  { value: "", label: "Newest first" },
-  { value: "received:asc", label: "Oldest first" },
-  { value: "event_date:asc", label: "Event date (soonest)" },
-  { value: "quantity_required:desc", label: "Quantity (largest)" },
-];
-const sortQuery = (value) => {
-  if (!value) return {};
-  const [sort, order] = value.split(":");
-  return { sort, order };
-};
+const SORTS = KOC_TO_DHRUVA_SORTS;
+const sortQuery = sortParams;
 const th = "whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500";
 
 // A date or text cell that saves on change / blur (view only: plain text). Rendered with a key
@@ -92,19 +85,14 @@ export default function KocToDhruvaLeads() {
   // seesAll: admins and view-only logins (the In other sources filter); canEdit false: view only
   const { isAdmin, isDhruva, seesAll, canEdit } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [page, setPage] = useState(1);
   const { filters, query, queryKey, update, clear, apply, clearFilters, count, pageSize, setPageSize } = useLeadFilters(KOC_TO_DHRUVA);
-  const sortValue = SORTS.some((s) => s.value === filters.sort) ? filters.sort : "";
+  const sortValue = SORTS.some((s) => s.value === filters.sort) ? filters.sort : SORTS[0].value;
   const listParams = useCallback(
     (p) => ({ page: p, page_size: pageSize, ...query, ...sortQuery(sortValue) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [pageSize, queryKey, sortValue],
   );
-  const [data, setData] = useState(() => listKocToDhruvaLeads.peek(listParams(1)) ?? null);
-  const [stats, setStats] = useState(() => getKocToDhruvaStats.peek(query) ?? null);
   const [options, setOptions] = useState(() => getKocToDhruvaFilterOptions.peek() ?? {});
-  const [loading, setLoading] = useState(() => !listKocToDhruvaLeads.peek(listParams(1)));
-  const [error, setError] = useState(null);
   const [message, setMessage] = useState(null);
   const [openKey, setOpenKey] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -112,23 +100,25 @@ export default function KocToDhruvaLeads() {
   const canUpload = isAdmin && canEdit;
   const [uploading, setUploading] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  // One request per page (usePagedList.js); the stats over the same filters, at the same time
+  const { page, setPage, data, setData, loading, error: listError } = usePagedList({
+    key: `${queryKey}|${sortValue}|${pageSize}`,
+    load: (p) => listKocToDhruvaLeads(listParams(p)),
+    peek: (p) => listKocToDhruvaLeads.peek(listParams(p)),
+    reloadKey,
+  });
+  const { data: stats, setData: setStats } = useLoaded({
+    key: queryKey,
+    load: () => getKocToDhruvaStats(query),
+    peek: () => getKocToDhruvaStats.peek(query),
+    reloadKey,
+    keep: false,
+  });
+  const error = listError
+    ? { kind: "error", text: listError.status === 503 ? "The workflow database is unavailable right now." : dhruvaErrors(listError).message || listError.message }
+    : null;
 
-  useEffect(() => setPage(1), [queryKey, sortValue, pageSize]);
   useEffect(() => { getKocToDhruvaFilterOptions().then(setOptions).catch(() => {}); }, []);
-  useEffect(() => {
-    let cancelled = false;
-    const params = listParams(page);
-    const cached = listKocToDhruvaLeads.peek(params);
-    if (cached) setData(cached);
-    setLoading(!cached);
-    listKocToDhruvaLeads(params)
-      .then((res) => { if (!cancelled) { setData(res); setError(null); } })
-      .catch((err) => !cancelled && setError({ kind: "error", text: err.status === 503 ? "The workflow database is unavailable right now." : dhruvaErrors(err).message || err.message }))
-      .finally(() => !cancelled && setLoading(false));
-    getKocToDhruvaStats(query).then((res) => !cancelled && setStats(res)).catch(() => {});
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, queryKey, sortValue, reloadKey]);
 
   const branches = useMemo(() => options.branches ?? [], [options]);
   // Spin's raw fields (name, phone, email) as display values; the branch is the API's item.branch
@@ -142,6 +132,11 @@ export default function KocToDhruvaLeads() {
   }), [branches]);
   const items = useMemo(() => (data?.items ?? []).map((l) => ({ ...l, display: displayOf(l) })), [data, displayOf]);
   const openLead = openKey == null ? null : items.find((l) => String(l.lead_key) === String(openKey)) ?? null;
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listKocToDhruvaLeads(suggestQuery(query, q)).then((res) => suggestionsFrom(res, (l) => describeKocToDhruva(l, displayOf(l)))),
+    onPick: (item) => setOpenKey(item.key),
+  };
 
   // Notification / follow-up links: ?notification_lead_key=… opens that lead once it's listed
   useEffect(() => {
@@ -209,7 +204,7 @@ export default function KocToDhruvaLeads() {
         </div>}
         message={message ?? error}
         stats={kpiCards(stats?.kpis, pendingCardFilter(filters, update))}
-        toolbar={<LeadFilterBar source={KOC_TO_DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={SORTS} sortValue={sortValue} placeholder="Search name, phone, email, occasion…" />}
+        toolbar={<LeadFilterBar source={KOC_TO_DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={SORTS} sortValue={sortValue} placeholder="Search name, phone, email, city, occasion…" suggest={suggest} />}
         footer={<Pagination page={page} pageSize={pageSize} total={data?.total} onPage={setPage} onPageSize={setPageSize} disabled={loading} onPrefetch={(n) => listKocToDhruvaLeads(listParams(n)).catch(() => {})} />}
       >
         {/* Phones: one card per lead (the wide table is for md and up); the full details are in the panel */}

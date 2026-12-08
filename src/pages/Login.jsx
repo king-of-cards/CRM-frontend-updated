@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../auth/useAuth.js";
+import { takeSessionNotice } from "../auth/session.js";
 import { ArrowRight, Lock, Mail } from "lucide-react";
 import AuthLayout from "../components/auth/AuthLayout.jsx";
 import InfoPanel from "../components/auth/InfoPanel.jsx";
@@ -22,6 +23,8 @@ export default function Login() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  // Why the last session ended (e.g. this site may not renew sessions), shown once
+  const [notice] = useState(takeSessionNotice);
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isReady, login } = useAuth();
@@ -88,6 +91,12 @@ export default function Login() {
       <p className="mt-2 text-sm text-gray-500">
         Welcome back! Enter your details to continue.
       </p>
+
+      {notice && !formError && (
+        <p role="alert" className="mt-6 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200">
+          {notice}
+        </p>
+      )}
 
       {formError && (
         <p

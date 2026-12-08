@@ -14,6 +14,8 @@ import { parseSort } from "../components/dashboard/FilterSelect.jsx";
 import { CARD_AMOUNTS, Pagination, SectionShell } from "../components/leads/LeadKit.jsx";
 import LeadFilterBar from "../components/leads/LeadFilterBar.jsx";
 import { useLeadFilters } from "../components/leads/useLeadFilters.js";
+import { useLoaded, usePagedList } from "../components/leads/usePagedList.js";
+import { describeDhruva, suggestionsFrom, suggestQuery } from "../components/leads/searchMatch.js";
 import { DHRUVA } from "../components/leads/leadFilters.js";
 import { kpiCards, pendingCardFilter } from "../components/leads/kpiCards.js";
 import { AmountCell } from "../components/leads/InlineCrm.jsx";
@@ -26,6 +28,8 @@ import DhruvaLeadPanel from "../components/vendorToKoc/DhruvaLeadPanel.jsx";
 import { dateTimeText, dayText, dhruvaErrors, dhruvaStatCards, eventDatesOf, eventDatesText, phoneEntriesOf, phonesOf, rupeesText, statusLabel, PENDING } from "./dhruvaUtils.js";
 import { SkeletonRows } from "../components/shared/Skeleton.jsx";
 import { PhoneList } from "../components/vendorToKoc/PhoneNumbers.jsx";
+import FollowUpPrompt from "../components/leads/FollowUpPrompt.jsx";
+import { asksFollowUp, DID_NOT_PICK, followUpSave } from "../components/leads/followUp.js";
 
 // Dhruva → KOC (docs/API_REFERENCE.md section 13). Lead fields: admins and Dhruva logins (in the
 // panel). KOC fields: admins only (inline here and in the panel); read-only for everyone else.
@@ -41,12 +45,15 @@ const th = "whitespace-nowrap px-3 py-3 text-left text-[11px] font-semibold uppe
 function InlineError({ text }) { return text ? <span role="alert" className="mt-1 block max-w-[190px] text-[11px] text-red-600">{text}</span> : null; }
 function useSave(lead, onSaved) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
-  const save = async (changes) => { setBusy(true); setError(""); try { onSaved(await updateDhruvaLead(lead.id, changes)); } catch (err) { const p = dhruvaErrors(err); setError(p.message || Object.values(p.fields).join(" ") || err.message); } finally { setBusy(false); } };
+  const save = async (changes) => { setBusy(true); setError(""); try { onSaved(await updateDhruvaLead(lead.id, changes)); return true; } catch (err) { const p = dhruvaErrors(err); setError(p.message || Object.values(p.fields).join(" ") || err.message); return false; } finally { setBusy(false); } };
   return { busy, error, save };
 }
+// "Did not pick call" first asks for a follow-up date (tomorrow), saved with it (docs section 27)
 function AdminStatus({ lead, onSaved }) {
   const { busy, error, save } = useSave(lead, onSaved);
-  return <div><select aria-label="Update status" value={lead.update_status ?? PENDING} disabled={busy} onChange={(e) => save({ update_status: e.target.value === PENDING ? null : e.target.value })} className={`${fieldCls} w-48 min-w-[11rem] py-1.5 text-xs`}><option value={PENDING}>Pending</option>{UPDATE_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select><InlineError text={error} /></div>;
+  const [asking, setAsking] = useState(false);
+  const pick = (v) => { if (asksFollowUp(v)) return setAsking(true); setAsking(false); save({ update_status: v === PENDING ? null : v }); };
+  return <div><select aria-label="Update status" value={asking ? DID_NOT_PICK : (lead.update_status ?? PENDING)} disabled={busy} onChange={(e) => pick(e.target.value)} className={`${fieldCls} w-48 min-w-[11rem] py-1.5 text-xs`}><option value={PENDING}>Pending</option>{UPDATE_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select>{asking && <FollowUpPrompt busy={busy} onCancel={() => setAsking(false)} onSave={async (date) => { if (await save(followUpSave(date))) setAsking(false); }} />}<InlineError text={error} /></div>;
 }
 function AdminComments({ lead, onSaved }) {
   const { busy, error, save } = useSave(lead, onSaved); const [text, setText] = useState(lead.comments ?? "");
@@ -62,27 +69,26 @@ export default function DhruvaLeads() {
   // isAdmin: admin edits; seesAll: the admin view (admins and view-only logins); canEdit false: view only
   const { isAdmin, isDhruva, seesAll, canEdit } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [page, setPage] = useState(1);
   const { filters, query, queryKey, update, clear, apply, clearFilters, count, pageSize, setPageSize } = useLeadFilters(DHRUVA);
   const sorts = SORTS; const sortValue = sorts.some((s) => s.value === filters.sort) ? filters.sort : SORTS[0].value;
   const listParams = useCallback((p) => ({ page: p, page_size: pageSize, ...query, ...parseSort(sortValue) }), [pageSize, queryKey, sortValue]);
-  const [data, setData] = useState(() => listDhruvaLeads.peek(listParams(1)) ?? null);
-  const [stats, setStats] = useState(() => getDhruvaStats.peek(query) ?? null);
   const [options, setOptions] = useState(() => getDhruvaFilterOptions.peek() ?? {});
-  const [loading, setLoading] = useState(() => !listDhruvaLeads.peek(listParams(1)));
-  const [error, setError] = useState(null); const [message, setMessage] = useState(null);
+  const [message, setMessage] = useState(null);
   const [reloadKey, setReloadKey] = useState(0); const [dialog, setDialog] = useState(null);
+  // One request per page (usePagedList.js); the stats over the same filters, at the same time
+  const { page, setPage, data, setData, loading, error: listError } = usePagedList({
+    key: `${queryKey}|${sortValue}|${pageSize}`, load: (p) => listDhruvaLeads(listParams(p)), peek: (p) => listDhruvaLeads.peek(listParams(p)), reloadKey,
+  });
+  const { data: stats, setData: setStats } = useLoaded({ key: queryKey, load: () => getDhruvaStats(query), peek: () => getDhruvaStats.peek(query), reloadKey, keep: false });
+  const error = listError ? { kind: "error", text: dhruvaErrors(listError).message || listError.message } : null;
   const [openLead, setOpenLead] = useState(null); const [exporting, setExporting] = useState(false);
+  // Search suggestions (docs section 23): the API's ranked matches under the current filters
+  const suggest = {
+    fetch: (q) => listDhruvaLeads(suggestQuery(query, q)).then((res) => suggestionsFrom(res, (l) => describeDhruva(l, phonesOf))),
+    onPick: (item) => setOpenLead(item.row),
+  };
   const reload = useCallback(() => setReloadKey((n) => n + 1), []);
-  useEffect(() => setPage(1), [queryKey, sortValue, pageSize]);
   useEffect(() => { getDhruvaFilterOptions().then(setOptions).catch(() => {}); }, [reloadKey]);
-  useEffect(() => {
-    let cancelled = false; const params = listParams(page); const cached = listDhruvaLeads.peek(params);
-    if (cached) setData(cached); setLoading(!cached);
-    listDhruvaLeads(params).then((res) => { if (!cancelled) { setData(res); setError(null); } }).catch((err) => !cancelled && setError({ kind: "error", text: dhruvaErrors(err).message || err.message })).finally(() => !cancelled && setLoading(false));
-    getDhruvaStats(query).then((res) => !cancelled && setStats(res)).catch(() => {});
-    return () => { cancelled = true; };
-  }, [page, pageSize, queryKey, sortValue, reloadKey]);
   // The same array until the data changes (the notification effect below runs only then)
   const items = useMemo(() => data?.items ?? [], [data]);
   useEffect(() => {
@@ -128,7 +134,7 @@ export default function DhruvaLeads() {
   return <DashboardLayout title="Dhruva → KOC" description={seesAll ? "Leads added by Dhruva team members" : "Leads you and your team have added"}><SectionShell theme="whatsapp" icon={Star} title="Dhruva → KOC" subtitle={seesAll ? "Leads added by Dhruva team members" : "Leads you and your team have added"}
     action={<div className="flex flex-wrap gap-2">{canEdit && <button type="button" onClick={() => setDialog("single")} className="flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full bg-linear-to-r from-brand-600 to-brand-800 px-4 py-2 text-sm font-medium text-white shadow-md shadow-brand-700/25 sm:min-h-0"><Plus size={15} />Add lead</button>}{canUpload && <button type="button" onClick={() => setDialog("bulk")} className="flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 sm:min-h-0"><FileUp size={15} />Bulk upload</button>}<ExportMenu onExport={runExport} busy={exporting} /></div>}
     message={message ?? error} stats={statsCards}
-    toolbar={<LeadFilterBar source={DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={sorts} sortValue={sortValue} placeholder="Search name, phone, venue, WhatsApp status, notes…" />}
+    toolbar={<LeadFilterBar source={DHRUVA} filters={filters} update={update} clear={clear} apply={apply} clearFilters={clearFilters} count={count} options={options} isAdmin={seesAll} sorts={sorts} sortValue={sortValue} placeholder="Search name, phone, venue, WhatsApp status, notes…" suggest={suggest} />}
     footer={<Pagination page={page} pageSize={pageSize} total={data?.total} onPage={setPage} onPageSize={setPageSize} disabled={loading} onPrefetch={(n) => listDhruvaLeads(listParams(n)).catch(() => {})} />}>
     {/* Phones: one card per lead (the wide table is for md and up); the full details are in the panel */}
     <ul aria-label="Leads" className={`divide-y divide-gray-100 border-t border-gray-100 transition-opacity md:hidden ${loading && data ? "opacity-50" : ""}`}>

@@ -34,9 +34,9 @@ describe("dashboard numbers and links", () => {
     expect(kocListLink(rows[2].filters, { all: true })).toBe(
       "/vendor-to-koc?update_status=interested&update_status=will_call_back&update_status=converted",
     );
-    expect(rows[1].filters.update_status).toHaveLength(7);
+    expect(rows[1].filters.update_status).toHaveLength(8);
   });
-  test("status breakdown: Pending first, then the 7 labels", () => {
+  test("status breakdown: Pending first, then the 8 labels", () => {
     const rows = statusRows({ pending: 3, converted: 1 });
     expect(rows.map((r) => r.label)).toEqual([
       "Pending",
@@ -45,6 +45,7 @@ describe("dashboard numbers and links", () => {
       "Already purchased somewhere else",
       "Already purchased with us",
       "Will call back",
+      "Did not pick call",
       "Interested",
       "Not interested",
     ]);

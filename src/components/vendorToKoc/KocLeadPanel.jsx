@@ -14,6 +14,7 @@ import PayoutField from "../leads/PayoutField.jsx";
 import { payoutText, payoutValues, percentError } from "../leads/payout.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { flowLabels } from "../layout/leadFlow.js";
+import { withUpdate } from "../leads/followUp.js";
 import {
   dateTimeText,
   dayText,
@@ -135,8 +136,9 @@ export default function KocLeadPanel({ lead, isAdmin, people, onClose, onSaved, 
         ],
       ];
 
+  // "Did not pick call" fills an empty follow-up date with tomorrow (docs section 27)
   const set = (k, v) => {
-    setForm((f) => ({ ...f, [k]: v }));
+    setForm((f) => (k === "update_status" ? withUpdate(f, v) : { ...f, [k]: v }));
     setSaved(false);
   };
 

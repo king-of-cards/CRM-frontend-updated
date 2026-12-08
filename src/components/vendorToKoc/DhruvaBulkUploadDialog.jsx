@@ -5,13 +5,15 @@ import { readSheetNames, defaultSheet } from "../crmLeads/xlsxSheets.js";
 import { adminOnlyColumnsNote, fieldErrors, mapDhruvaRecheck, phonesForApi, rowKind, rowsToDhruvaRecheck, dhruvaErrors, uploadColumnsFor, uploadLeadValues, PENDING } from "../../pages/dhruvaUtils.js";
 import { PhoneRows } from "./PhoneNumbers.jsx";
 import { UPDATE_OPTIONS } from "../../api/leadCrm.js";
-import { duplicateText } from "../shared/duplicates.js";
+import { ALREADY_PRESENT_TEXT, KIND_LABELS, repeatedInFileText, rowsToSend, savedResultText, submitLabel } from "./kocUtils.js";
 
 // Dhruva → KOC bulk upload (docs section 13): admins and Dhruva logins. Admins: the template's 15
 // columns. Dhruva logins (isAdmin false): the 5 lead columns only; the preview's admin_only_columns
 // (KOC columns found in their file, not read) are shown as a note. Preview rows carry phones
 // ("9845012345, 9845012346") and event_dates ("2026-12-04, 2026-12-05"); errors on the numbers use
-// the field phones.
+// the field phones. A duplicate is only a row repeated in the same file (not sent); rows already
+// present (docs section 21) are read-only and sent with the new ones, so the API records them and
+// counts them in the WhatsApp upload summary (Submit stays enabled when every row is already present).
 const MAX_BYTES = 5 * 1024 * 1024;
 const rowValues = (r) => r.values ?? {};
 const WIDE = ["response", "follow_up_notes", "comments", "message_sent"];
@@ -51,6 +53,7 @@ export default function DhruvaBulkUploadDialog({ onClose, onImported, isAdmin = 
     noPhone: kinds.filter((k) => k === "no_phone").length,
     invalid: kinds.filter((k) => k === "invalid").length,
     duplicate: kinds.filter((k) => k === "duplicate").length,
+    already: kinds.filter((k) => k === "already").length,
   };
 
   async function template(format) {
@@ -108,7 +111,7 @@ export default function DhruvaBulkUploadDialog({ onClose, onImported, isAdmin = 
   async function submit() {
     let current = currentRef.current;
     if (current.some((r) => r.dirty)) { current = await recheck(current); if (!current) return; }
-    const valid = current.filter((r) => rowKind(r) === "valid" || rowKind(r) === "no_phone");
+    const valid = rowsToSend(current, rowKind, ["valid", "no_phone"]);
     if (!valid.length) return;
     setBusy("submit"); setError("");
     try {
@@ -132,7 +135,7 @@ export default function DhruvaBulkUploadDialog({ onClose, onImported, isAdmin = 
     if (fileInput.current) fileInput.current.value = "";
   }
   const footer = step === "choose" ? <><button type="button" onClick={onClose} className={secondaryBtn}>Cancel</button><button type="button" onClick={preview} disabled={!file || Boolean(busy)} className={primaryBtn}>{busy === "preview" ? "Checking…" : "Check file"}</button></>
-    : step === "preview" ? <><button type="button" onClick={reset} className={secondaryBtn}>Choose another file</button><div className="text-right"><button type="button" onClick={submit} disabled={!counts.valid || Boolean(busy)} className={primaryBtn}>{busy === "submit" ? "Submitting…" : `Submit ${counts.valid} new ${counts.valid === 1 ? "lead" : "leads"}`}</button><p className="mt-1 text-xs text-gray-500">{counts.invalid} needs fixing · {counts.duplicate} duplicates · {counts.noPhone} without phone</p></div></>
+    : step === "preview" ? <><button type="button" onClick={reset} className={secondaryBtn}>Choose another file</button><div className="text-right"><button type="button" onClick={submit} disabled={!(counts.valid || counts.already) || Boolean(busy)} className={primaryBtn}>{busy === "submit" ? "Submitting…" : submitLabel(counts.valid, counts.already)}</button>{(counts.invalid > 0 || counts.duplicate > 0) && <p className="mt-1 text-xs text-gray-500">Skipping {[counts.invalid && `${counts.invalid} needing fixing`, counts.duplicate && `${counts.duplicate} repeated in file`].filter(Boolean).join(" and ")}.</p>}</div></>
     : <><button type="button" onClick={reset} className={secondaryBtn}>Upload another file</button><button type="button" onClick={onClose} className={primaryBtn}>Done</button></>;
 
   return <Drawer kicker="Dhruva leads" title="Bulk upload" onClose={onClose} wide={step !== "choose"} footer={footer}>
@@ -144,11 +147,11 @@ export default function DhruvaBulkUploadDialog({ onClose, onImported, isAdmin = 
       </>}
       {step === "preview" && <>
         {adminOnlyNote && <p role="note" className="rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800 ring-1 ring-amber-200">{adminOnlyNote}</p>}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[["Valid", kinds.filter((k) => k === "valid").length], ["Needs fixing", counts.invalid], ["Duplicates", counts.duplicate], ["No phone", counts.noPhone]].map(([label, n]) => <div key={label} className="rounded-xl bg-white p-3 ring-1 ring-gray-100"><b className="block text-xl">{n}</b><span className="text-xs text-gray-500">{label}</span></div>)}</div>
-        <div className="overflow-x-auto rounded-xl ring-1 ring-gray-100"><table className={`${isAdmin ? "min-w-[2400px]" : "min-w-[1100px]"} w-full text-left text-xs`}><thead className="bg-gray-50"><tr><th className="p-2">Row</th><th className="p-2">Status</th>{COLS.map(([,label]) => <th key={label} className="p-2">{label}</th>)}<th className="p-2">Action</th></tr></thead><tbody>{rows.map((r) => { const kind = rowKind(r); const v = rowValues(r); return <tr key={r.row} className="border-t border-gray-100 align-top"><td className="p-2">{r.row}</td><td className="p-2"><span title={kind === "duplicate" ? duplicateText(r.duplicate) : undefined} className={`rounded-full px-2 py-1 ${kind === "duplicate" ? "bg-amber-50 text-amber-800" : kind === "invalid" ? "bg-red-50 text-red-700" : kind === "no_phone" ? "bg-sky-50 text-sky-700" : "bg-emerald-50 text-emerald-700"}`}>{kind === "valid" ? "Valid" : kind === "invalid" ? "Needs fixing" : kind === "duplicate" ? "Duplicate" : "No phone"}</span>{kind === "duplicate" && <p className="mt-1 max-w-[220px] text-gray-500">{duplicateText(r.duplicate)}</p>}</td>{COLS.map(([key,label]) => <td key={key} className={`${WIDE.includes(key) ? "min-w-56" : key === "event_dates" || key === "phones" ? "min-w-48" : "min-w-32"} p-2`}><UploadCell field={key} label={label} row={r.row} value={v[key]} onChange={(value) => edit(r.row,key,value)} />{fieldErrors(r,key).map((msg,i)=><p key={i} className="mt-1 text-red-600">{msg}</p>)}</td>)}<td className="p-2"><button type="button" onClick={() => remove(r.row)} className="text-red-600">Remove</button></td></tr>; })}</tbody></table></div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[["Valid", counts.valid, counts.noPhone ? `${counts.noPhone} without phone` : ""], ["Needs fixing", counts.invalid], ["Repeated in file", counts.duplicate], ["Already present", counts.already]].map(([label, n, hint]) => <div key={label} className="rounded-xl bg-white p-3 ring-1 ring-gray-100"><b className="block text-xl">{n}</b><span className="text-xs text-gray-500">{label}</span>{hint && <span className="block text-[11px] text-gray-400">{hint}</span>}</div>)}</div>
+        <div className="overflow-x-auto rounded-xl ring-1 ring-gray-100"><table className={`${isAdmin ? "min-w-[2400px]" : "min-w-[1100px]"} w-full text-left text-xs`}><thead className="bg-gray-50"><tr><th className="p-2">Row</th><th className="p-2">Status</th>{COLS.map(([,label]) => <th key={label} className="p-2">{label}</th>)}<th className="p-2">Action</th></tr></thead><tbody>{rows.map((r) => { const kind = rowKind(r); const v = rowValues(r); return <tr key={r.row} className="border-t border-gray-100 align-top"><td className="p-2">{r.row}</td><td className="p-2"><span title={kind === "duplicate" ? repeatedInFileText(r.duplicate) : undefined} className={`rounded-full px-2 py-1 ${kind === "duplicate" ? "bg-amber-50 text-amber-800" : kind === "invalid" ? "bg-red-50 text-red-700" : kind === "already" ? "bg-indigo-50 text-indigo-800" : kind === "no_phone" ? "bg-sky-50 text-sky-700" : "bg-emerald-50 text-emerald-700"}`}>{kind === "no_phone" ? "Valid · no phone" : KIND_LABELS[kind]}</span>{kind === "duplicate" && <p className="mt-1 max-w-[220px] text-gray-500">{repeatedInFileText(r.duplicate)}</p>}{kind === "already" && <p className="mt-1 max-w-[220px] text-gray-500">{ALREADY_PRESENT_TEXT}</p>}</td>{COLS.map(([key,label]) => <td key={key} className={`${WIDE.includes(key) ? "min-w-56" : key === "event_dates" || key === "phones" ? "min-w-48" : "min-w-32"} p-2`}>{kind === "already" ? <span className="text-gray-700">{Array.isArray(v[key]) ? v[key].join(", ") : (v[key] ?? "")}</span> : <UploadCell field={key} label={label} row={r.row} value={v[key]} onChange={(value) => edit(r.row,key,value)} />}{fieldErrors(r,key).map((msg,i)=><p key={i} className="mt-1 text-red-600">{msg}</p>)}</td>)}<td className="p-2"><button type="button" onClick={() => remove(r.row)} className="text-red-600">Remove</button></td></tr>; })}</tbody></table></div>
         <button type="button" onClick={() => recheck()} disabled={Boolean(busy)} className={secondaryBtn}>{busy === "recheck" ? "Re-checking…" : "Re-check edits"}</button>
       </>}
-      {step === "result" && result && <><Alert kind="success">Added {result.added} leads. Skipped {result.duplicates_skipped} duplicates; {result.failed} failed.</Alert>{result.errors?.length > 0 && <ul className="space-y-1 rounded-xl bg-white p-4 text-sm ring-1 ring-gray-100">{result.errors.map((e,i)=><li key={i} className="text-red-700">Row {e.row ?? e.index + 1} · {e.field}: {e.message}</li>)}</ul>}</>}
+      {step === "result" && result && <><Alert kind={result.added ? "success" : "warning"}><p className="font-semibold">{savedResultText(result.added, result.already_with_koc)}</p><p className="mt-0.5">{Number(result.duplicates_skipped ?? 0)} repeated in file skipped · {Number(result.failed ?? 0)} failed</p></Alert>{result.errors?.length > 0 && <ul className="space-y-1 rounded-xl bg-white p-4 text-sm ring-1 ring-gray-100">{result.errors.map((e,i)=><li key={i} className="text-red-700">Row {e.row ?? e.index + 1} · {e.field}: {e.message}</li>)}</ul>}</>}
     </div>
   </Drawer>;
 }

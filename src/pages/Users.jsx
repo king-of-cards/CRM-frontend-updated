@@ -348,7 +348,21 @@ function VendorCell({ user, vendors, onChanged }) {
   );
 }
 
+// View-only logins (docs sections 16 and 22): GET /users is 403 for them, so Team shows only the
+// Vendors section and its lead rules, read-only
 export default function Users() {
+  const { isViewer } = useAuth();
+  if (isViewer) {
+    return (
+      <DashboardLayout title="Team">
+        <VendorsSection canEdit={false} />
+      </DashboardLayout>
+    );
+  }
+  return <TeamAdmin />;
+}
+
+function TeamAdmin() {
   const { user: me, isAdmin } = useAuth();
   // The last answers show at once (null: never loaded, so placeholder rows); fresh ones replace them
   const [users, setUsers] = useState(() => listOrNull(listUsers.peek(USERS_QUERY)));

@@ -11,6 +11,7 @@ export const STATUSES = [
   { value: "purchased_elsewhere", label: "Already purchased somewhere else" },
   { value: "purchased_with_us", label: "Already purchased with us" },
   { value: "will_call_back", label: "Will call back" },
+  { value: "did_not_pick_call", label: "Did not pick call" },
   { value: "interested", label: "Interested" },
   { value: "not_interested", label: "Not interested" },
 ];
@@ -111,6 +112,8 @@ export function dhruvaListLink(filters, period) {
 export const rowKind = (r) => {
   if (r.status === "duplicate" || r.duplicate) return "duplicate";
   if ((r.errors ?? []).length) return "invalid";
+  // Valid and not a duplicate, but KOC already has one of its phones: never saved (docs section 21)
+  if (r.status === "already_with_koc") return "already";
   if (r.flags?.includes("no_phone")) return "no_phone";
   return "valid";
 };

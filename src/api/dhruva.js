@@ -1,4 +1,4 @@
-import { apiRequest, peek, REFERENCE_REUSE_MS } from "./client.js";
+import { apiRequest, peek, peekFresh, REFERENCE_REUSE_MS } from "./client.js";
 import { rawFetch, saveFile } from "./crmLeads.js";
 import { toQueryString } from "../components/leads/leadFilters.js";
 
@@ -23,18 +23,18 @@ export function getDhruvaDashboard(params) {
   return apiRequest(withQuery("/analytics/dhruva", dashboardQuery(params)));
 }
 getDhruvaDashboard.peek = (params) =>
-  peek(withQuery("/analytics/dhruva", dashboardQuery({ ...params, refresh: false })));
+  peekFresh(withQuery("/analytics/dhruva", dashboardQuery({ ...params, refresh: false })));
 
 // ── List, stats, export, filter options (one filter definition) ──
 export function listDhruvaLeads(query) {
   return apiRequest(withQuery(`${BASE}/leads`, query));
 }
-listDhruvaLeads.peek = (query) => peek(withQuery(`${BASE}/leads`, query));
+listDhruvaLeads.peek = (query) => peekFresh(withQuery(`${BASE}/leads`, query));
 
 export function getDhruvaStats(filters) {
   return apiRequest(withQuery(`${BASE}/leads/stats`, filters));
 }
-getDhruvaStats.peek = (filters) => peek(withQuery(`${BASE}/leads/stats`, filters));
+getDhruvaStats.peek = (filters) => peekFresh(withQuery(`${BASE}/leads/stats`, filters));
 
 export function getDhruvaFilterOptions() {
   return apiRequest(`${BASE}/leads/filter-options`, { reuseMs: REFERENCE_REUSE_MS });

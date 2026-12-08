@@ -13,6 +13,7 @@ export const STATUSES = [
   { value: "purchased_elsewhere", label: "Already purchased somewhere else" },
   { value: "purchased_with_us", label: "Already purchased with us" },
   { value: "will_call_back", label: "Will call back" },
+  { value: "did_not_pick_call", label: "Did not pick call" },
   { value: "interested", label: "Interested" },
   { value: "not_interested", label: "Not interested" },
 ];
@@ -71,9 +72,53 @@ export function mapKocRecheck(sent, checked) {
 export const fieldErrors = (row, field) =>
   (row.errors ?? []).filter((e) => e.field === field).map((e) => e.message);
 
-// The kind of preview row: "duplicate", "invalid" (errors) or "valid". A duplicate wins over field
-// errors (docs section 4: existing > in_file > errors); its errors are still listed, for information.
-export const rowKind = (r) => (r.duplicate ? "duplicate" : (r.errors ?? []).length ? "invalid" : "valid");
+// The kind of preview row: "duplicate", "invalid" (errors), "already" (already with KOC: valid and
+// not a duplicate, but KOC has the phone, so it is never saved; docs section 21) or "valid". A
+// duplicate wins over field errors (docs section 4: existing > in_file > errors); its errors are still
+// listed, for information.
+export const rowKind = (r) =>
+  r.duplicate ? "duplicate" : (r.errors ?? []).length ? "invalid" : r.already_with_koc ? "already" : "valid";
+
+// Upload previews of both flows (Vendor → KOC and Dhruva → KOC, docs sections 11, 13 and 21): a
+// duplicate is only a row repeating an earlier row of the same file; a phone saved anywhere is
+// "already present" instead.
+export const KIND_LABELS = {
+  valid: "Valid",
+  no_phone: "Valid",
+  invalid: "Needs fixing",
+  duplicate: "Repeated in file",
+  already: "Already present",
+};
+export const ALREADY_PRESENT_TEXT = "Already present in our database (skipped)";
+
+// "Repeated in this file, same as row 4" (the API's own message wins)
+export function repeatedInFileText(duplicate) {
+  if (duplicate && typeof duplicate === "object" && typeof duplicate.message === "string" && duplicate.message.trim()) {
+    return duplicate.message.trim();
+  }
+  if (typeof duplicate === "string" && duplicate.trim()) return duplicate.trim();
+  const row = duplicate && typeof duplicate === "object" ? duplicate.duplicate_of_row : null;
+  return row != null ? `Repeated in this file, same as row ${row}` : "Repeated in this file";
+}
+
+// The rows a submit sends: the new ones and the already present ones (the API records those and
+// counts them in the WhatsApp upload summary; it never saves them). kinds: what counts as new.
+export const rowsToSend = (rows, kindOf, newKinds = ["valid"]) =>
+  rows.filter((r) => newKinds.includes(kindOf(r)) || kindOf(r) === "already");
+
+// The submit button: "Submit 3 new leads", or "Submit (0 new)" when only already present rows go
+export function submitLabel(newCount, alreadyCount) {
+  if (!newCount && alreadyCount) return "Submit (0 new)";
+  return `Submit ${newCount} new ${newCount === 1 ? "lead" : "leads"}`;
+}
+
+// The bulk save's result line: "3 new saved, 2 already present (not added)"
+export const savedResultText = (added, already) =>
+  `${Number(added ?? 0)} new saved, ${Number(already ?? 0)} already present (not added)`;
+
+// Did a single add answer "already with KOC" (409 { code: "already_with_koc", message })?
+export const isAlreadyWithKocError = (err) =>
+  err?.status === 409 && (err?.detail?.code === "already_with_koc" || err?.code === "already_with_koc");
 
 // Error text from an ApiError for these endpoints, without matching on the text:
 // detail can be a string, or a list of { field, message } (lead rules) or { loc, msg } (FastAPI)

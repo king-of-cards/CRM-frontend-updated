@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { ListChecks, Pencil, Plus, X } from "lucide-react";
 import Modal, { modalCancelBtn, modalDangerBtn, modalPrimaryBtn } from "../shared/Modal.jsx";
 import { SkeletonRows } from "../shared/Skeleton.jsx";
 import { createVendor, listVendors, updateVendor } from "../../api/vendors.js";
 import { apiErrorText } from "../../api/errors.js";
 import { listOrNull } from "../../pages/teamUtils.js";
+import { getAssignmentRules } from "../../api/assignmentRules.js";
+import { STATUS_CLASSES, branchRuleSummary, currentRules, fromText, statusLabel, timeText } from "./leadRules.js";
+
+// The lead rules drawer loads when first opened
+const LeadRulesPanel = lazy(() => import("./LeadRulesPanel.jsx"));
 
 // Vendors (admin only; docs/API_REFERENCE.md sections 5 and 12), the second section of the Team
 // page (it used to be its own page, /vendors, which now opens Team): every vendor, active and
 // inactive, with lead_count (KOC → Vendors leads assigned to it now) and vtk_lead_count (its
 // Vendor → KOC leads). Add, rename, activate / deactivate. API errors (409, 400, 422) as returned.
 // onChanged: after any change, so the members table's vendor pickers stay current.
+// Lead rules (docs section 22): "All lead rules" (active and upcoming partner rules, and the branch
+// rules: each branch's vendor now and its next scheduled change) at the top and a "Lead rules"
+// drawer per vendor. canEdit false (view-only logins): everything read-only.
 
 const inputClass =
   "w-full min-h-11 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none transition placeholder:text-gray-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20";
@@ -112,7 +120,103 @@ function StatusDialog({ vendor, onSaved, onCancel }) {
   );
 }
 
-export default function VendorsSection({ onChanged }) {
+// "All lead rules": active and upcoming partner rules, keyword → vendor, from, to
+export function AllLeadRules({ rules, fallback, error }) {
+  const list = currentRules(rules);
+  return (
+    <div className="mx-4 mt-5 rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 sm:mx-6">
+      <h3 className="text-sm font-semibold text-gray-900">All lead rules</h3>
+      <p className="mt-0.5 text-xs text-gray-500">
+        Partner rules now in force or starting later. Spin leads whose Other wedding services contain the keyword also go to the vendor. India time.
+      </p>
+      {fallback && <p className="mt-2 text-xs text-gray-500">No partner rules have been saved yet, so the old settings apply.</p>}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>
+      ) : rules === null ? (
+        <p className="mt-2 text-sm text-gray-500">Loading…</p>
+      ) : list.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-500">No active or upcoming partner rules.</p>
+      ) : (
+        <ul className="mt-3 space-y-1.5">
+          {list.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              <span className="font-medium text-gray-900">{r.keyword}</span>
+              <span className="text-gray-400">→</span>
+              <span className="font-medium text-gray-900">{r.vendor_name}</span>
+              <span className="text-xs text-gray-500">
+                {timeText(r.active_from)} – {r.active_to ? timeText(r.active_to) : "no end"}
+              </span>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${STATUS_CLASSES[r.status]}`}>{statusLabel(r.status)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// "Branch rules": each branch with a rule in force or scheduled: its vendor now (since when) and
+// the next scheduled change. Branches with no rule use their Branches page vendor, else the area rules.
+export function BranchRulesSummary({ rules, fallback, error }) {
+  const rows = branchRuleSummary(rules);
+  return (
+    <div className="mx-4 mt-3 rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 sm:mx-6">
+      <h3 className="text-sm font-semibold text-gray-900">Branch rules</h3>
+      <p className="mt-0.5 text-xs text-gray-500">
+        Which vendor gets each branch’s spin leads now, and the next scheduled change. Branches without a rule use their Branches page vendor, else the area rules. India time.
+      </p>
+      {fallback && <p className="mt-2 text-xs text-gray-500">No branch rules have been saved yet, so each branch’s Branches page vendor applies.</p>}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>
+      ) : rules === null ? (
+        <p className="mt-2 text-sm text-gray-500">Loading…</p>
+      ) : rows.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-500">No active or upcoming branch rules.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="text-xs text-gray-500">
+              <tr>
+                <th className="py-1.5 pr-3 font-medium">Branch</th>
+                <th className="py-1.5 pr-3 font-medium">Vendor now</th>
+                <th className="py-1.5 font-medium">Next change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.branch_id} className="border-t border-gray-200/70 align-top">
+                  <td className="py-1.5 pr-3 font-medium text-gray-900">{r.branch_name ?? `Branch #${r.branch_id}`}</td>
+                  <td className="py-1.5 pr-3">
+                    {r.now ? (
+                      <>
+                        <span className="font-medium text-gray-900">{r.now.vendor_name}</span>
+                        <span className="block text-xs text-gray-500">{r.now.active_from ? `Since ${timeText(r.now.active_from)}` : fromText(null)}</span>
+                      </>
+                    ) : (
+                      <span className="text-xs text-gray-500">No rule now (Branches page vendor)</span>
+                    )}
+                  </td>
+                  <td className="py-1.5">
+                    {r.next ? (
+                      <>
+                        <span className="font-medium text-gray-900">{r.next.vendor_name}</span>
+                        <span className="block text-xs text-gray-500">{`From ${timeText(r.next.active_from)}`}</span>
+                      </>
+                    ) : (
+                      <span className="text-xs text-gray-400">None scheduled</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function VendorsSection({ onChanged, canEdit = true }) {
   // The last answer shows at once; a fresh one replaces it
   const [vendors, setVendors] = useState(() => listOrNull(listVendors.peek(ALL)));
   const [loading, setLoading] = useState(true);
@@ -123,6 +227,27 @@ export default function VendorsSection({ onChanged }) {
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(null);
   const [toggling, setToggling] = useState(null);
+  const [rulesFor, setRulesFor] = useState(null); // vendor whose lead rules are open
+  const [rules, setRules] = useState({ list: null, fallback: false, error: "", branch: null, branchFallback: false });
+
+  const loadRules = useCallback(async () => {
+    try {
+      const all = await getAssignmentRules();
+      setRules({
+        list: all?.partner_rules ?? [],
+        fallback: Boolean(all?.fallback?.partner_rules),
+        error: "",
+        branch: all?.branch_vendor_rules ?? [],
+        branchFallback: Boolean(all?.fallback?.branch_vendor_rules),
+      });
+    } catch (err) {
+      setRules({ list: [], fallback: false, error: apiErrorText(err), branch: [], branchFallback: false });
+    }
+  }, []);
+
+  useEffect(() => {
+    loadRules();
+  }, [loadRules]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -180,6 +305,7 @@ export default function VendorsSection({ onChanged }) {
             Partners leads are assigned to. Inactive vendors keep their leads but can't be picked.
           </p>
         </div>
+        {canEdit && (
         <button
           type="button"
           onClick={() => {
@@ -191,9 +317,13 @@ export default function VendorsSection({ onChanged }) {
           {showForm ? <X size={16} /> : <Plus size={16} />}
           {showForm ? "Cancel" : "Add vendor"}
         </button>
+        )}
       </div>
 
-      {showForm && (
+      <AllLeadRules rules={rules.list} fallback={rules.fallback} error={rules.error} />
+      <BranchRulesSummary rules={rules.branch} fallback={rules.branchFallback} error={rules.error} />
+
+      {canEdit && showForm && (
         <form onSubmit={add} noValidate className="mx-4 mt-5 rounded-2xl bg-gray-50 p-4 ring-1 ring-gray-100 sm:mx-6 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <label className="block flex-1">
@@ -242,6 +372,11 @@ export default function VendorsSection({ onChanged }) {
                     <td className="px-4 py-2.5 text-right tabular-nums text-gray-800 sm:px-6">{count(v.vtk_lead_count)}</td>
                     <td className="px-4 py-1 sm:px-6">
                       <div className="flex justify-end gap-2">
+                        <button type="button" onClick={() => setRulesFor(v)} aria-label={`Lead rules for ${v.name}`} className={`${rowBtn} text-brand-800 ring-brand-200 hover:bg-brand-50`}>
+                          <ListChecks size={13} /> Lead rules
+                        </button>
+                        {canEdit && (
+                        <>
                         <button type="button" onClick={() => setRenaming(v)} aria-label={`Rename ${v.name}`} className={`${rowBtn} text-gray-700 ring-gray-200 hover:bg-gray-50`}>
                           <Pencil size={13} /> Rename
                         </button>
@@ -252,6 +387,8 @@ export default function VendorsSection({ onChanged }) {
                         >
                           {active ? "Deactivate" : "Activate"}
                         </button>
+                        </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -269,6 +406,11 @@ export default function VendorsSection({ onChanged }) {
 
       {renaming && <RenameDialog vendor={renaming} onSaved={done} onCancel={() => setRenaming(null)} />}
       {toggling && <StatusDialog vendor={toggling} onSaved={done} onCancel={() => setToggling(null)} />}
+      {rulesFor && (
+        <Suspense fallback={null}>
+          <LeadRulesPanel vendor={rulesFor} vendors={rows} canEdit={canEdit} onClose={() => setRulesFor(null)} onChanged={loadRules} />
+        </Suspense>
+      )}
     </section>
   );
 }

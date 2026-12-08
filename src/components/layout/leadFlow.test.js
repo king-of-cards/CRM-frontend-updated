@@ -70,4 +70,13 @@ describe("tabs per flow", () => {
       ["/dashboard", "/dhruva-leads", "/koc-to-dhruva", "/leads/international", "/leads/spin", "/leads/wedding", "/leads/wedding-planner", "/vendor-to-koc"].sort(),
     );
   });
+  test("Already known is a sidebar page: no tab in any flow, no Lead flow switch (like Team / Settings)", () => {
+    expect(tabsFor("vendors").map((t) => [t.label, t.to])).toEqual([
+      ["Dashboard", "/dashboard?flow=vendors"],
+      ["Vendors → KOC", "/vendor-to-koc"],
+    ]);
+    for (const flow of ["", "vendors", "dhruva"]) expect(tabsFor(flow).map((t) => t.path)).not.toContain("/already-with-koc");
+    expect(FLOW_PAGES).not.toContain("/already-with-koc");
+    expect(flowOf("/already-with-koc")).toBe("");
+  });
 });

@@ -3,7 +3,7 @@ import ContactActions from "../components/shared/ContactActions.jsx";
 import { Link } from "react-router";
 import LazyCharts from "../components/dashboard/LazyCharts.jsx";
 import { BarListSkeleton, ChartSkeleton, ListSkeleton } from "../components/shared/Skeleton.jsx";
-import { BadgeCheck, CalendarDays, Clock3, Flame, IndianRupee, Inbox, Send, ThumbsUp, Wallet } from "lucide-react";
+import { BadgeCheck, CalendarDays, Flame, IndianRupee, Inbox, Send, Wallet } from "lucide-react";
 import { getDhruvaDashboard } from "../api/dhruva.js";
 import { Kpi, Panel } from "../components/dashboard/DashboardParts.jsx";
 import FollowUpsCard from "../components/dashboard/FollowUpsCard.jsx";
@@ -11,6 +11,8 @@ import { dateTimeText, dayText, dhruvaErrors, dhruvaListLink, eventDatesOf, even
 import { dashboardKpiCards, num, statusRows } from "./dhruvaDashboard.js";
 import { periodLabel } from "./dashboardPeriod.js";
 import { MONTHS } from "../components/shared/dates.js";
+import UpdateCounts from "../components/leads/UpdateCounts.jsx";
+import { updateCountsOf, updateStatusesOf } from "../components/leads/updateCounts.js";
 
 const COLORS = ["#0f766e", "#8b5cf6", "#f59e0b", "#e11d48", "#0284c7", "#16a34a", "#d97706", "#64748b"];
 const chartDate = (v) => v?.length === 7 ? `${MONTHS[Number(v.slice(5, 7)) - 1] ?? ""} ${v.slice(0, 4)}`.trim() : dayText(v);
@@ -53,7 +55,7 @@ export default function DhruvaLeadsDashboard({ period, refreshKey }) {
   };
   const months = (data?.events_by_month ?? []).map((x) => ({ ...x, label: chartDate(x.month) }));
   const cards = dashboardKpiCards(data?.kpis, period);
-  const kpiIcons = [Inbox, Clock3, ThumbsUp, ThumbsUp, IndianRupee, Send, BadgeCheck, IndianRupee, CalendarDays, Flame, Wallet];
+  const kpiIcons = { total: Inbox, quoted_amount: IndianRupee, quotes_sent: Send, conversion_amount: BadgeCheck, upcoming: CalendarDays, hot: Flame, aov: Wallet };
   // Hot leads keeps the other dashboards' amber style
   const kpiGradient = (c, i) => c.label === "Hot leads" ? "from-amber-500 to-orange-600" : i % 2 ? "from-violet-500 to-violet-700" : "from-brand-600 to-brand-800";
   const kpiLoading = loading && !data;
@@ -61,8 +63,10 @@ export default function DhruvaLeadsDashboard({ period, refreshKey }) {
   return <>
     {error && <p role="alert" className="mt-6 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">{error}</p>}
     <section className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3" aria-label="Dhruva key numbers">
-      {cards.map((c, i) => <Kpi key={c.label} icon={kpiIcons[i]} label={c.label} value={c.value} to={c.to} gradient={kpiGradient(c, i)} loading={kpiLoading} />)}
+      {cards.map((c, i) => <Kpi key={c.key} icon={kpiIcons[c.key]} label={c.label} value={c.value} to={c.to} gradient={kpiGradient(c, i)} loading={kpiLoading} />)}
     </section>
+    {/* The 9 Update counts of the period's leads, adding up to Total leads; each opens the list */}
+    <UpdateCounts className="mt-3" counts={updateCountsOf(data?.kpis)} loading={kpiLoading} actionFor={(key) => ({ to: dhruvaListLink({ update_status: updateStatusesOf(key) }, period) })} />
     <div className="mt-6"><FollowUpsCard flow="dhruva" /></div>
     <section className="mt-6 grid gap-4 xl:grid-cols-2">
       <Panel title="Lead inflow" subtitle="Received during the selected period">

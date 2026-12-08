@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { AuthContext } from "../auth/context.js";
 import { canEdit, isViewer, seesAdminData } from "../auth/permissions.js";
+import { periodLabel, todayIst } from "./dashboardPeriod.js";
 import { buildFilterButtons } from "../components/leads/filterButtons.js";
 import { activeCount, keysFor, readFilters, toApiQuery } from "../components/leads/leadFilters.js";
 import { activityDescription } from "../components/leads/activityUtils.js";
@@ -102,6 +103,31 @@ let KocToDhruvaDashboard;
 let DashboardPage;
 let DhruvaLeadPanel;
 let VendorToKocDashboard;
+let AlreadyWithKoc;
+// "zero": Already with KOC's answers with nothing in them (0 everywhere, no rows)
+const ZERO_STATS = { uploaded_rows: 0, new_saved: 0, already_known: 0, already_known_pct: 0, by_source: [], by_vendor: [], checked_from: "2026-12-01T00:00:00+05:30" };
+// "awk_rows": one refused lead matched in another vendor's Vendors → KOC lead
+const AWK_ROW = {
+  id: 7, uploaded_at: "2026-12-08T05:00:00Z", uploaded_by_name: "Kraftyz user", flow: "vendor_to_koc", vendor_id: 4, vendor_name: "Kraftyz",
+  entry: "bulk", name: "Asha", phone: "9845012345", matched_source: "vendor_to_koc", matched_ref: "12", matched_vendor_id: 2,
+  matched_vendor_name: "Phodeo", koc_first_seen_at: "2026-12-01T05:00:00Z", campaign: null,
+};
+const answerFor = (path) =>
+  mode === "awk_rows"
+    ? String(path).startsWith("/already-with-koc/stats") ? ZERO_STATS
+      : String(path).startsWith("/already-with-koc/uploads") ? { items: [AWK_ROW], total: 1, page: 1, page_size: 25 }
+      : undefined
+  : mode === "zero"
+    ? String(path).startsWith("/already-with-koc/stats") ? ZERO_STATS
+      : String(path).startsWith("/already-with-koc/uploads") ? { items: [], total: 0, page: 1, page_size: 25 }
+      : String(path).startsWith("/vendors") ? { not: "an array" } // a wrong shape must not break the page
+      : undefined
+  : mode !== "data" ? undefined
+    : String(path).startsWith("/vendors") ? ANSWER.vendors
+    : String(path).startsWith("/analytics/koc-to-dhruva") ? DASH
+    : String(path).startsWith("/analytics/overview") ? OVERVIEW
+    : String(path).startsWith("/analytics/vendor-to-koc") ? VK
+    : ANSWER;
 beforeAll(async () => {
   globalThis.sessionStorage = storage;
   globalThis.localStorage = storage;
@@ -109,7 +135,8 @@ beforeAll(async () => {
   mock.module("../api/client.js", () => ({
     ...real,
     // Per path: the vendor list is an array, the sheet status { sources }, the rest ANSWER
-    peek: (path) => (mode !== "data" ? undefined : String(path).startsWith("/vendors") ? ANSWER.vendors : String(path).startsWith("/analytics/koc-to-dhruva") ? DASH : String(path).startsWith("/analytics/overview") ? OVERVIEW : String(path).startsWith("/analytics/vendor-to-koc") ? VK : ANSWER),
+    peek: (path) => answerFor(path),
+    peekFresh: (path) => answerFor(path), // lists, stats and dashboards
     apiRequest: () => new Promise(() => {}), // never answers: effects don't run in this test anyway
   }));
   PAGES = {
@@ -125,6 +152,7 @@ beforeAll(async () => {
   DashboardPage = (await import("./Dashboard.jsx")).default;
   DhruvaLeadPanel = (await import("../components/vendorToKoc/DhruvaLeadPanel.jsx")).default;
   VendorToKocDashboard = (await import("./VendorToKocDashboard.jsx")).default;
+  AlreadyWithKoc = (await import("./AlreadyWithKoc.jsx")).default;
 });
 
 const ROLES = {
@@ -452,5 +480,52 @@ describe("Dhruva → KOC activity (who, when, field, old → new)", () => {
     expect(activityDescription({ action: "field_changed", field: "whatsapp_status", old_value: null, new_value: "Read" })).toBe("WhatsApp status: — → Read");
     expect(activityDescription({ action: "field_changed", field: "comments", old_value: "a", new_value: "b" })).toBe("Comments: a → b");
     expect(activityDescription({ action: "field_changed", field: "phones", old_value: "9845012345", new_value: "9845012345, 9845012346" })).toBe("Phone numbers: 9845012345 → 9845012345, 9845012346");
+  });
+});
+
+// Already known (/already-with-koc, a sidebar page; admins and view-only logins): the colourful KPI
+// cards, the date (Today by default) and matched-source filters and an empty state are always there,
+// also with 0 everywhere and no rows
+describe("Already known with nothing in it", () => {
+  const page = (role) =>
+    renderToString(
+      <AuthContext.Provider value={authFor(ROLES[role])}>
+        <MemoryRouter initialEntries={["/already-with-koc"]}>
+          <AlreadyWithKoc />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+  for (const role of ["admin", "viewer"]) {
+    test(`${role}: KPI cards with 0, both filters, the empty state`, () => {
+      mode = "zero";
+      const html = page(role);
+      for (const label of ["Uploaded", "New saved", "Already known", "By Spin", "By Dhruva → KOC", "By Vendors → KOC"]) expect(html).toContain(label);
+      expect(html).toContain("Re-uploads of a flow&#x27;s own leads count as already known (Dhruva → KOC, Vendors → KOC)");
+      expect(html).toMatch(/sm:text-3xl[^>]*>0</); // the dashboards' Kpi card
+      expect(html).toContain("from-amber-500 to-orange-600"); // Already known's colour
+      expect(html).toMatch(/<h1[^>]*>\s*Already known\s*<\/h1>/);
+      expect(html).not.toContain("New saved + already known");
+      expect(html).not.toContain(">—<");
+      expect(html).toContain(periodLabel(todayIst(), todayIst())); // the date range filter: Today (India time) by default
+      expect(html).not.toContain("All time");
+      expect(html).toContain("Matched source");
+      expect(html).toContain("No leads were refused for these filters.");
+      expect(html).not.toContain("Loading leads");
+    });
+  }
+  test("a Vendors → KOC match: the source and whose lead it is", () => {
+    mode = "awk_rows";
+    const html = page("admin").replace(/<!-- -->/g, "");
+    expect(html).toContain(">Vendors → KOC<");
+    expect(html).toContain("Vendor: Phodeo");
+    expect(html).toContain("Kraftyz");
+  });
+  test("before any answer: the cards and filters, the table loading (no empty state yet)", () => {
+    mode = "empty";
+    const html = page("admin");
+    expect(html).toContain("Already known");
+    expect(html).toContain("Matched source");
+    expect(html).toContain("Loading leads");
+    expect(html).not.toContain("No leads were refused");
   });
 });

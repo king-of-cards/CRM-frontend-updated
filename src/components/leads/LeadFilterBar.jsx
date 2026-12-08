@@ -6,6 +6,7 @@ import PeriodFilter from "../dashboard/PeriodFilter.jsx";
 import DateInput from "../shared/DateInput.jsx";
 import { todayIst } from "../../pages/dashboardPeriod.js";
 import { SearchBox } from "./LeadKit.jsx";
+import LeadSearch from "./LeadSearch.jsx";
 import { SOURCES as KOC_SOURCES } from "../vendorToKoc/kocUtils.js";
 import FilterDropdown from "./FilterDropdown.jsx";
 import { buildFilterButtons } from "./filterButtons.js";
@@ -222,19 +223,30 @@ function ActiveChips({ buttons, filters, update }) {
   );
 }
 
-export default function LeadFilterBar({ source, filters, update, clear, apply, clearFilters, count, options, isAdmin, sorts, sortValue, placeholder, renderSearch }) {
+// suggest (docs section 23): { fetch(q) -> Promise<{ items, total }>, onPick(item) } for the search
+// box's ranked suggestions; without it, a plain search box. While a search is set the API ranks the
+// results (best match first) and ignores the sort, so Sort shows "Best match".
+export const BEST_MATCH = { value: "best_match", label: "Best match" };
+export default function LeadFilterBar({ source, filters, update, clear, apply, clearFilters, count, options, isAdmin, sorts, sortValue, placeholder, suggest }) {
   const [search, setSearch] = useState(filters.search ?? "");
   useEffect(() => setSearch(filters.search ?? ""), [filters.search]);
   useEffect(() => { const timer = setTimeout(() => { if (search.trim() !== (filters.search ?? "")) update({ search: search.trim() }); }, 250); return () => clearTimeout(timer); }, [search]);
+  // Enter (or a picked suggestion): search the table now, without waiting for the pause
+  const submitSearch = (text) => { const q = String(text ?? "").trim(); if (q !== (filters.search ?? "")) update({ search: q }); };
   const buttons = buildFilterButtons(source, filters ?? {}, options ?? {}, isAdmin);
-  const searchBox = renderSearch ? renderSearch({ value: search, onChange: setSearch }) : <SearchBox value={search} onChange={setSearch} placeholder={placeholder} />;
+  const searchBox = suggest
+    ? <LeadSearch value={search} onChange={setSearch} placeholder={placeholder} fetchSuggestions={suggest.fetch} onSubmit={submitSearch} onPick={(item) => { submitSearch(search); suggest.onPick?.(item); }} />
+    : <SearchBox value={search} onChange={setSearch} placeholder={placeholder} />;
+  const ranked = Boolean(filters.search);
   const clearAll = () => { setSearch(""); clear?.(); };
   return <div className="w-full rounded-2xl bg-gray-50/80 p-3 ring-1 ring-gray-100">
     <div className="flex flex-wrap items-center gap-2">
       <div className="min-w-0 basis-full sm:basis-0 sm:flex-1 sm:min-w-[15rem]">{searchBox}</div>
       <MobileFilters buttons={buttons} update={update} onClearAll={clearAll} contents={(button) => <FilterContents button={button} source={source} filters={filters} update={update} options={options ?? {}} isAdmin={isAdmin} />} />
       <PeriodFilter alignStart period={{ all: !filters.date_from && !filters.date_to, from: filters.date_from || filters.date_to, to: filters.date_to || filters.date_from }} today={todayIst()} onChange={(p) => update(p.all ? { date_from: "", date_to: "" } : { date_from: p.from, date_to: p.to })} />
-      <FilterSelect label="Sort" value={sortValue} onChange={(v) => update({ sort: v })} options={sorts} />
+      {ranked
+        ? <FilterSelect label="Sort" value={BEST_MATCH.value} onChange={() => {}} options={[BEST_MATCH]} disabled title="While searching, the best matches come first" />
+        : <FilterSelect label="Sort" value={sortValue} onChange={(v) => update({ sort: v })} options={sorts} />}
     </div>
     <ActiveChips buttons={buttons} filters={filters ?? {}} update={update} />
     {/* From sm (tablets, laptops): every filter as a chip, wrapping onto more lines. Phones use the Filters sheet. */}
